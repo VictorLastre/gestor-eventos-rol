@@ -742,13 +742,13 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
               </div>
               <div>
                 <h3 className="text-xl font-black text-white uppercase italic tracking-tight flex items-center gap-2">
-                  Aventureros Restringidos de mis Mesas
+                  Aventureros Restringidos de mis Mesas y Talleres
                   <span className="text-xs not-italic bg-red-500/20 text-red-300 border border-red-500/30 px-2.5 py-0.5 rounded-full font-mono">
                     {bloqueados.length}
                   </span>
                 </h3>
                 <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest">
-                  Jugadores a quienes has restringido el acceso a tus aventuras convocadas
+                  Aventureros a quienes has restringido el acceso a tus mesas convocadas o talleres formativos
                 </p>
               </div>
             </div>

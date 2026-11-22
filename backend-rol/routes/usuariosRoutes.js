@@ -685,66 +685,83 @@ router.get('/ranking/salon-fama', verificarToken, (req, res) => {
 });
 
 
-// ✨ NUEVO: VER LISTA DE BLOQUEADOS (Solo DM, Admin y Superadmin)
+// Helper para validar si un usuario puede gestionar bloqueos (DM, Admin, Superadmin o Instructor de Taller)
+const puedeGestionarBloqueos = (usuario, callback) => {
+  if (usuario.rol === 'dm' || usuario.rol === 'admin' || usuario.rol === 'superadmin') {
+    return callback(true);
+  }
+  db.query('SELECT id FROM talleres_cursos WHERE instructor_id = ? LIMIT 1', [usuario.id], (err, r) => {
+    if (!err && r && r.length > 0) return callback(true);
+    return callback(false);
+  });
+};
+
+// ✨ NUEVO: VER LISTA DE BLOQUEADOS (DM, Admin, Superadmin o Instructor)
 router.get('/bloqueos', verificarToken, (req, res) => {
-  if (req.usuario.rol !== 'dm' && req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
-    return res.status(403).json({ error: 'Solo los Directores de Juego pueden consultar su lista de bloqueos.' });
-  }
-  const dmId = req.usuario.id;
-
-  const sql = `
-    SELECT u.id, u.nombre, COALESCE(u.nombre_completo, u.nombre) AS nombre_completo, u.avatar, u.email 
-    FROM bloqueos_jugadores b
-    JOIN usuarios u ON b.jugador_id = u.id
-    WHERE b.dm_id = ?
-    ORDER BY u.nombre ASC
-  `;
-
-  db.query(sql, [dmId], (err, resultados) => {
-    if (err) return res.status(500).json({ error: 'Error al cargar bloqueos.' });
-    res.json(resultados);
-  });
-});
-
-// ✨ NUEVO: BLOQUEAR JUGADOR (Solo DM, Admin y Superadmin)
-router.post('/bloqueos', verificarToken, (req, res) => {
-  const dmId = req.usuario.id;
-  const { jugador_id, motivo } = req.body;
-
-  if (req.usuario.rol !== 'dm' && req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
-    return res.status(403).json({ error: 'Solo los Directores de Juego pueden usar la lista de bloqueos.' });
-  }
-  
-  if (dmId === parseInt(jugador_id)) return res.status(400).json({ error: 'No puedes bloquearte a ti mismo.' });
-
-  const textoMotivo = (motivo && typeof motivo === 'string' && motivo.trim() !== '') ? motivo.trim() : null;
-
-  const sqlConMotivo = 'INSERT INTO bloqueos_jugadores (dm_id, jugador_id, motivo) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE motivo = VALUES(motivo)';
-  db.query(sqlConMotivo, [dmId, jugador_id, textoMotivo], (err) => {
-    if (err) {
-      // Fallback por si la columna motivo aún no fue creada en MySQL
-      db.query('INSERT IGNORE INTO bloqueos_jugadores (dm_id, jugador_id) VALUES (?, ?)', [dmId, jugador_id], (err2) => {
-        if (err2) return res.status(500).json({ error: 'Error al agregar a la lista de no deseados.' });
-        res.json({ mensaje: 'Jugador añadido a tu lista de no deseados.' });
-      });
-      return;
+  puedeGestionarBloqueos(req.usuario, (autorizado) => {
+    if (!autorizado) {
+      return res.status(403).json({ error: 'Solo los Directores de Juego e Instructores pueden consultar su lista de restricciones.' });
     }
-    res.json({ mensaje: 'Jugador añadido a tu lista de no deseados.' });
+    const dmId = req.usuario.id;
+
+    const sql = `
+      SELECT u.id, u.nombre, COALESCE(u.nombre_completo, u.nombre) AS nombre_completo, u.avatar, u.email 
+      FROM bloqueos_jugadores b
+      JOIN usuarios u ON b.jugador_id = u.id
+      WHERE b.dm_id = ?
+      ORDER BY u.nombre ASC
+    `;
+
+    db.query(sql, [dmId], (err, resultados) => {
+      if (err) return res.status(500).json({ error: 'Error al cargar bloqueos.' });
+      res.json(resultados);
+    });
   });
 });
 
-// ✨ NUEVO: DESBLOQUEAR JUGADOR (Solo DM, Admin y Superadmin)
+// ✨ NUEVO: BLOQUEAR JUGADOR (DM, Admin, Superadmin o Instructor)
+router.post('/bloqueos', verificarToken, (req, res) => {
+  puedeGestionarBloqueos(req.usuario, (autorizado) => {
+    if (!autorizado) {
+      return res.status(403).json({ error: 'Solo los Directores de Juego e Instructores pueden configurar restricciones.' });
+    }
+
+    const dmId = req.usuario.id;
+    const { jugador_id, motivo } = req.body;
+    
+    if (dmId === parseInt(jugador_id)) return res.status(400).json({ error: 'No puedes bloquearte a ti mismo.' });
+
+    const textoMotivo = (motivo && typeof motivo === 'string' && motivo.trim() !== '') ? motivo.trim() : null;
+
+    const sqlConMotivo = 'INSERT INTO bloqueos_jugadores (dm_id, jugador_id, motivo) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE motivo = VALUES(motivo)';
+    db.query(sqlConMotivo, [dmId, jugador_id, textoMotivo], (err) => {
+      if (err) {
+        // Fallback por si la columna motivo aún no fue creada en MySQL
+        db.query('INSERT IGNORE INTO bloqueos_jugadores (dm_id, jugador_id) VALUES (?, ?)', [dmId, jugador_id], (err2) => {
+          if (err2) return res.status(500).json({ error: 'Error al agregar a la lista de no deseados.' });
+          res.json({ mensaje: 'Jugador añadido a tu lista de no deseados.' });
+        });
+        return;
+      }
+      res.json({ mensaje: 'Jugador añadido a tu lista de no deseados.' });
+    });
+  });
+});
+
+// ✨ NUEVO: DESBLOQUEAR JUGADOR (DM, Admin, Superadmin o Instructor)
 router.delete('/bloqueos/:jugador_id', verificarToken, (req, res) => {
-  const dmId = req.usuario.id;
-  const jugadorId = req.params.jugador_id;
+  puedeGestionarBloqueos(req.usuario, (autorizado) => {
+    if (!autorizado) {
+      return res.status(403).json({ error: 'Acceso no autorizado.' });
+    }
 
-  if (req.usuario.rol !== 'dm' && req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
-    return res.status(403).json({ error: 'Acceso no autorizado.' });
-  }
+    const dmId = req.usuario.id;
+    const jugadorId = req.params.jugador_id;
 
-  db.query('DELETE FROM bloqueos_jugadores WHERE dm_id = ? AND jugador_id = ?', [dmId, jugadorId], (err, resultado) => {
-    if (err) return res.status(500).json({ error: 'Error al quitar de la lista de no deseados.' });
-    res.json({ mensaje: 'Jugador removido de la lista.' });
+    db.query('DELETE FROM bloqueos_jugadores WHERE dm_id = ? AND jugador_id = ?', [dmId, jugadorId], (err, resultado) => {
+      if (err) return res.status(500).json({ error: 'Error al quitar de la lista de no deseados.' });
+      res.json({ mensaje: 'Jugador removido de la lista.' });
+    });
   });
 });
 

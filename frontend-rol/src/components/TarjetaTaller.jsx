@@ -163,6 +163,14 @@ function TarjetaTaller({
               <span className="group-hover/btn:hidden">✓ Inscripto</span>
               <span className="hidden group-hover/btn:inline">✕ Cancelar Inscripción</span>
             </button>
+          ) : taller.bloqueado_por_instructor > 0 ? (
+            <button
+              disabled
+              className="flex-1 py-3 px-4 bg-zinc-900/80 text-zinc-500 border border-zinc-800 rounded-xl text-[10px] font-black uppercase tracking-widest cursor-not-allowed text-center"
+              title="El instructor de este taller ha configurado restricciones de acceso para esta actividad"
+            >
+              🔒 Cupo no disponible
+            </button>
           ) : estaCerrado ? (
             <button
               disabled

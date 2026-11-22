@@ -5,6 +5,18 @@ body {
   @apply bg-zinc-950 text-zinc-100 min-h-screen;
 }
 
+/* ✨ Ocultar completamente la barra de scroll en navegadores conservando el scroll fluido */
+.scrollbar-hide {
+  -ms-overflow-style: none !important; /* IE y Edge */
+  scrollbar-width: none !important; /* Firefox */
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none !important; /* Chrome, Safari, Brave, Opera */
+  width: 0 !important;
+  height: 0 !important;
+}
+
 /* ✨ Scrollbars elegantes y accesibles para modales y paneles */
 .modal-scroll {
   scrollbar-width: thin;

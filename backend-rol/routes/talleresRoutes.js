@@ -83,7 +83,8 @@ router.get('/', (req, res) => {
       t.fecha_creacion,
       (SELECT COUNT(*) FROM taller_inscripciones WHERE taller_id = t.id) AS inscritos_count,
       ${usuarioId ? `(SELECT COUNT(*) FROM taller_inscripciones WHERE taller_id = t.id AND usuario_id = ${usuarioId})` : '0'} AS esta_inscrito,
-      ${usuarioId ? `(SELECT asistencia FROM taller_inscripciones WHERE taller_id = t.id AND usuario_id = ${usuarioId} LIMIT 1)` : 'NULL'} AS mi_asistencia
+      ${usuarioId ? `(SELECT asistencia FROM taller_inscripciones WHERE taller_id = t.id AND usuario_id = ${usuarioId} LIMIT 1)` : 'NULL'} AS mi_asistencia,
+      ${usuarioId ? `(SELECT COUNT(*) FROM bloqueos_jugadores WHERE dm_id = t.instructor_id AND jugador_id = ${usuarioId})` : '0'} AS bloqueado_por_instructor
     FROM talleres_cursos t
     LEFT JOIN clubes c ON t.club_id = c.id
     LEFT JOIN eventos e ON t.evento_id = e.id
@@ -95,6 +96,41 @@ router.get('/', (req, res) => {
     if (err) {
       console.error('Error al consultar talleres:', err);
       return res.status(500).json({ error: 'Error al consultar talleres y cursos.' });
+    }
+    res.json(resultados);
+  });
+});
+
+// =========================================================================
+// 1.1 BUSCADOR DE INSTRUCTORES / MIEMBROS DEL GREMIO
+// =========================================================================
+router.get('/buscar-instructores', verificarToken, (req, res) => {
+  const query = (req.query.q || '').trim();
+
+  let sql = `
+    SELECT id, nombre, COALESCE(nombre_completo, nombre) as nombre_completo, email, rol, avatar
+    FROM usuarios
+    WHERE 1=1
+  `;
+  const params = [];
+
+  if (query.length > 0) {
+    sql += ` AND (LOWER(nombre) LIKE LOWER(?) OR LOWER(COALESCE(nombre_completo, '')) LIKE LOWER(?) OR LOWER(email) LIKE LOWER(?))`;
+    const wildcard = `%${query}%`;
+    params.push(wildcard, wildcard, wildcard);
+  }
+
+  sql += `
+    ORDER BY 
+      CASE WHEN rol IN ('superadmin', 'admin', 'dm') THEN 0 ELSE 1 END,
+      nombre ASC
+    LIMIT 20
+  `;
+
+  db.query(sql, params, (err, resultados) => {
+    if (err) {
+      console.error('Error buscando instructores:', err);
+      return res.status(500).json({ error: 'Error al buscar instructores en la base de datos.' });
     }
     res.json(resultados);
   });
@@ -136,7 +172,8 @@ router.get('/:id', (req, res) => {
       t.creado_por,
       (SELECT COUNT(*) FROM taller_inscripciones WHERE taller_id = t.id) AS inscritos_count,
       ${usuarioId ? `(SELECT COUNT(*) FROM taller_inscripciones WHERE taller_id = t.id AND usuario_id = ${usuarioId})` : '0'} AS esta_inscrito,
-      ${usuarioId ? `(SELECT asistencia FROM taller_inscripciones WHERE taller_id = t.id AND usuario_id = ${usuarioId} LIMIT 1)` : 'NULL'} AS mi_asistencia
+      ${usuarioId ? `(SELECT asistencia FROM taller_inscripciones WHERE taller_id = t.id AND usuario_id = ${usuarioId} LIMIT 1)` : 'NULL'} AS mi_asistencia,
+      ${usuarioId ? `(SELECT COUNT(*) FROM bloqueos_jugadores WHERE dm_id = t.instructor_id AND jugador_id = ${usuarioId})` : '0'} AS bloqueado_por_instructor
     FROM talleres_cursos t
     LEFT JOIN clubes c ON t.club_id = c.id
     LEFT JOIN eventos e ON t.evento_id = e.id
@@ -229,7 +266,7 @@ router.post('/', verificarToken, (req, res) => {
     descripcion.trim(),
     tipo || 'Taller Práctico',
     modalidad || 'Presencial',
-    instructor_id ? parseInt(instructor_id, 10) : req.usuario.id,
+    instructor_id ? parseInt(instructor_id, 10) : null,
     nombreInstructor,
     cupoFinal,
     fecha,
@@ -393,7 +430,7 @@ router.post('/:id/inscribirse', verificarToken, (req, res) => {
   // Consultar estado del taller y cupo disponible
   const sqlCheck = `
     SELECT 
-      t.id, t.titulo, t.cupo, t.estado, t.club_id,
+      t.id, t.titulo, t.cupo, t.estado, t.club_id, t.instructor_id,
       (SELECT COUNT(*) FROM taller_inscripciones WHERE taller_id = t.id) AS inscritos_actuales,
       (SELECT COUNT(*) FROM taller_inscripciones WHERE taller_id = t.id AND usuario_id = ?) AS ya_inscrito
     FROM talleres_cursos t
@@ -405,6 +442,10 @@ router.post('/:id/inscribirse', verificarToken, (req, res) => {
     if (resultados.length === 0) return res.status(404).json({ error: 'Taller no encontrado.' });
 
     const taller = resultados[0];
+
+    if (taller.instructor_id && taller.instructor_id === usuarioId) {
+      return res.status(400).json({ error: 'No puedes inscribirte como alumno en tu propio taller o curso.' });
+    }
 
     if (taller.ya_inscrito > 0) {
       return res.status(400).json({ error: 'Ya te encuentras inscripto en este taller.' });
@@ -418,18 +459,37 @@ router.post('/:id/inscribirse', verificarToken, (req, res) => {
       return res.status(400).json({ error: 'El cupo para este taller ya ha sido completado.' });
     }
 
-    const sqlInsert = 'INSERT INTO taller_inscripciones (taller_id, usuario_id) VALUES (?, ?)';
-    db.query(sqlInsert, [tallerId, usuarioId], (errIns) => {
-      if (errIns) {
-        console.error('Error al inscribir:', errIns);
-        return res.status(500).json({ error: 'No se pudo completar la inscripción.' });
-      }
+    // ✨ VERIFICACIÓN DE RESTRICCIÓN / BLOQUEO POR PARTE DEL INSTRUCTOR
+    if (taller.instructor_id) {
+      const sqlBloqueo = 'SELECT motivo FROM bloqueos_jugadores WHERE dm_id = ? AND jugador_id = ?';
+      db.query(sqlBloqueo, [taller.instructor_id, usuarioId], (errBloq, resBloq) => {
+        if (!errBloq && resBloq && resBloq.length > 0) {
+          const nota = resBloq[0].motivo;
+          const msg = (nota && nota.trim() !== '')
+            ? nota
+            : 'Cupo no disponible.\nEl instructor de este taller ha configurado restricciones de acceso para esta actividad.';
+          return res.status(400).json({ error: msg });
+        }
+        ejecutarInscripcion();
+      });
+    } else {
+      ejecutarInscripcion();
+    }
 
-      const io = req.app.get('io');
-      if (io) emitirAClub(io, 'actualizacion-talleres', { tallerId, club_id: taller.club_id });
+    function ejecutarInscripcion() {
+      const sqlInsert = 'INSERT INTO taller_inscripciones (taller_id, usuario_id) VALUES (?, ?)';
+      db.query(sqlInsert, [tallerId, usuarioId], (errIns) => {
+        if (errIns) {
+          console.error('Error al inscribir:', errIns);
+          return res.status(500).json({ error: 'No se pudo completar la inscripción.' });
+        }
 
-      res.json({ mensaje: `¡Te has inscripto con éxito en "${taller.titulo}"!` });
-    });
+        const io = req.app.get('io');
+        if (io) emitirAClub(io, 'actualizacion-talleres', { tallerId, club_id: taller.club_id });
+
+        res.json({ mensaje: `¡Te has inscripto con éxito en "${taller.titulo}"!` });
+      });
+    }
   });
 });
 
@@ -478,24 +538,34 @@ router.put('/:id/asistencia', verificarToken, (req, res) => {
 });
 
 // =========================================================================
-// 9. EXPULSAR O QUITAR PARTICIPANTE DEL TALLER (Admin)
+// 9. EXPULSAR O QUITAR PARTICIPANTE DEL TALLER (Admin o Instructor)
 // =========================================================================
 router.delete('/:id/expulsar/:usuario_id', verificarToken, (req, res) => {
-  if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
-    return res.status(403).json({ error: 'Sin autorización.' });
-  }
-
   const tallerId = parseInt(req.params.id, 10);
   const usuarioAExpulsar = parseInt(req.params.usuario_id, 10);
 
-  db.query('DELETE FROM taller_inscripciones WHERE taller_id = ? AND usuario_id = ?', [tallerId, usuarioAExpulsar], (err, resultado) => {
-    if (err) return res.status(500).json({ error: 'Error al remover al participante.' });
-    if (resultado.affectedRows === 0) return res.status(404).json({ error: 'El aventurero no estaba anotado.' });
+  const sqlCheck = 'SELECT instructor_id, creado_por FROM talleres_cursos WHERE id = ?';
+  db.query(sqlCheck, [tallerId], (errCheck, rCheck) => {
+    if (errCheck || !rCheck || rCheck.length === 0) {
+      return res.status(404).json({ error: 'Taller no encontrado.' });
+    }
 
-    const io = req.app.get('io');
-    if (io) emitirAClub(io, 'actualizacion-talleres', { tallerId });
+    const esInstructor = rCheck[0].instructor_id === req.usuario.id || rCheck[0].creado_por === req.usuario.id;
+    const esAdmin = req.usuario.rol === 'admin' || req.usuario.rol === 'superadmin';
 
-    res.json({ mensaje: 'Participante removido del taller.' });
+    if (!esInstructor && !esAdmin) {
+      return res.status(403).json({ error: 'Sin autorización para gestionar aprendices de este taller.' });
+    }
+
+    db.query('DELETE FROM taller_inscripciones WHERE taller_id = ? AND usuario_id = ?', [tallerId, usuarioAExpulsar], (err, resultado) => {
+      if (err) return res.status(500).json({ error: 'Error al remover al participante.' });
+      if (resultado.affectedRows === 0) return res.status(404).json({ error: 'El aventurero no estaba anotado.' });
+
+      const io = req.app.get('io');
+      if (io) emitirAClub(io, 'actualizacion-talleres', { tallerId });
+
+      res.json({ mensaje: 'Participante removido del taller.' });
+    });
   });
 });
 
