@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import Swal from 'sweetalert2';
 import { fetchProtegido } from '../utils/api';
 
@@ -267,9 +268,19 @@ function TarjetaEscape({ sala, usuarioGuardado, esAdmin, inscripcionesCerradas, 
       </div>
 
       {/* ✨ MODAL DE EDICIÓN FLOTANTE ✨ */}
-      {modoEdicion && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/95 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
-          <div className="bg-zinc-900 border border-indigo-500/30 w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[2.5rem] p-8 md:p-10 relative shadow-[0_0_80px_rgba(79,70,229,0.2)] scrollbar-hide" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+      {modoEdicion && typeof document !== 'undefined' && createPortal(
+        <div 
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setModoEdicion(false);
+          }}
+          onWheel={(e) => e.stopPropagation()}
+          className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-6 bg-black/95 backdrop-blur-md animate-in fade-in zoom-in-95 duration-200 overflow-y-auto"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="bg-zinc-900 border border-indigo-500/30 w-full max-w-2xl my-auto max-h-[90vh] overflow-y-auto rounded-[2.5rem] p-6 sm:p-8 md:p-10 relative shadow-[0_0_80px_rgba(79,70,229,0.2)] modal-scroll focus:outline-none"
+            tabIndex={-1}
+          >
             <button onClick={() => setModoEdicion(false)} className="absolute top-6 right-6 w-10 h-10 bg-zinc-950 flex items-center justify-center rounded-full text-zinc-500 hover:text-white hover:bg-zinc-800 transition-colors border border-zinc-800 shadow-md">✕</button>
             <h3 className="text-3xl font-black text-white uppercase tracking-tighter mb-8 flex items-center gap-3 italic">
               <span className="text-indigo-400 drop-shadow-md">📐</span> Alterar Estructura
@@ -341,7 +352,8 @@ function TarjetaEscape({ sala, usuarioGuardado, esAdmin, inscripcionesCerradas, 
               </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

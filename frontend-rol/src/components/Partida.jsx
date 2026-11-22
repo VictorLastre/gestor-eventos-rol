@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import Swal from 'sweetalert2'; 
 import { fetchProtegido } from '../utils/api'; 
 import { io } from 'socket.io-client';
@@ -937,9 +938,19 @@ function Partida(props) {
         <EvaluarMesaModal partida={props} cerrar={() => setMostrarEvaluar(false)} usuarioActualId={usuarioIdActual} />
       )}
 
-      {modoEdicion && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/95 backdrop-blur-md animate-in fade-in zoom-in-95 duration-300">
-          <div className={`bg-zinc-900 border ${CONFIG_TEMAS[datosEdicion.etiqueta]?.border || 'border-amber-500/30'} w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[2.5rem] p-8 md:p-10 relative shadow-[0_0_80px_rgba(0,0,0,0.5)] scrollbar-hide`} style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+      {modoEdicion && typeof document !== 'undefined' && createPortal(
+        <div 
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setModoEdicion(false);
+          }}
+          onWheel={(e) => e.stopPropagation()}
+          className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-6 bg-black/95 backdrop-blur-md animate-in fade-in zoom-in-95 duration-200 overflow-y-auto"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className={`bg-zinc-900 border ${CONFIG_TEMAS[datosEdicion.etiqueta]?.border || 'border-amber-500/30'} w-full max-w-2xl my-auto max-h-[90vh] overflow-y-auto rounded-[2.5rem] p-6 sm:p-8 md:p-10 relative shadow-[0_0_80px_rgba(0,0,0,0.5)] modal-scroll focus:outline-none`}
+            tabIndex={-1}
+          >
             <button onClick={() => setModoEdicion(false)} className="absolute top-6 right-6 w-10 h-10 bg-zinc-950 flex items-center justify-center rounded-full text-zinc-500 hover:text-white hover:bg-zinc-800 transition-colors border border-zinc-800">✕</button>
             <h3 className="text-3xl font-black text-white uppercase tracking-tighter mb-8 flex items-center gap-3 italic">
               <span className={`${CONFIG_TEMAS[datosEdicion.etiqueta]?.color || 'text-amber-500'} drop-shadow-md`}>{esJuegoMesa ? '📐' : '📜'}</span> {esJuegoMesa ? 'Modificar Partida' : 'Reescribir Aventura'}
@@ -1148,23 +1159,26 @@ function Partida(props) {
               </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {modalAbierto && (
+      {modalAbierto && typeof document !== 'undefined' && createPortal(
         <div 
           onClick={(e) => {
             if (e.target === e.currentTarget) cerrarModalMesa();
           }}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-6 bg-black/95 backdrop-blur-md animate-in fade-in duration-300"
+          onWheel={(e) => e.stopPropagation()}
+          className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/95 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto"
         >
           <div 
-            className="bg-zinc-900 border border-zinc-800 w-full max-w-3xl max-h-[95vh] overflow-y-auto rounded-[2rem] sm:rounded-[2.5rem] p-4 sm:p-8 md:p-12 relative shadow-[0_0_100px_rgba(0,0,0,0.8)] scrollbar-hide overflow-hidden"
-            style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-zinc-900 border border-zinc-800 w-full max-w-3xl my-auto max-h-[90vh] overflow-y-auto rounded-[2rem] sm:rounded-[2.5rem] p-4 sm:p-8 md:p-12 relative shadow-[0_0_100px_rgba(0,0,0,0.8)] modal-scroll focus:outline-none"
+            tabIndex={-1}
           >
             {/* ✨ Portada del Sistema en la cabecera del Modal */}
             {portadaSistema && (
-              <div className="absolute top-0 left-0 right-0 h-64 overflow-hidden pointer-events-none opacity-35">
+              <div className="absolute top-0 left-0 right-0 h-64 overflow-hidden pointer-events-none opacity-35 rounded-t-[2rem] sm:rounded-t-[2.5rem]">
                 <img src={portadaSistema} alt="" className="w-full h-full object-cover object-top filter contrast-110" />
                 <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-zinc-900/80 to-zinc-900"></div>
               </div>
@@ -1671,7 +1685,8 @@ function Partida(props) {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

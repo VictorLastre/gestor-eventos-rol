@@ -148,8 +148,15 @@ function EvaluarMesaModal({ partida, cerrar, usuarioActualId }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/95 backdrop-blur-md animate-in fade-in duration-300">
-      <div className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto bg-zinc-950 border border-zinc-800 rounded-[2.5rem] p-6 shadow-2xl">
+    <div 
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-6 bg-black/95 backdrop-blur-md animate-in fade-in duration-300 overflow-y-auto"
+    >
+      <div 
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-xl my-auto max-h-[90vh] overflow-y-auto bg-zinc-950 border border-zinc-800 rounded-[2.5rem] p-6 shadow-2xl modal-scroll focus:outline-none"
+        tabIndex={-1}
+      >
         
         <button 
           onClick={cerrar} 

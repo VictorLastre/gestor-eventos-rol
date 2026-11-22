@@ -211,20 +211,38 @@ function Eventos({ setVista, mesaActivaId, setMesaActivaId, clubActivo, setClubA
     };
   }, [clubActivo?.id]);
 
-  // ✨ SCROLL HORIZONTAL CON RUEDA DEL RATÓN
+  // ✨ SCROLL HORIZONTAL CON RUEDA DEL RATÓN (SIN BLOQUEAR ZOOM NI MODALES)
   useEffect(() => {
     const attachWheelEvent = (ref) => {
       const container = ref.current;
       if (!container) return;
       
       const handleWheel = (e) => {
+        // 1. Permitir zoom natural del navegador con Ctrl/Meta/Alt + rueda o pinch de touchpad
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        // 2. Si el cursor está sobre un modal o contenedor con scroll vertical propio, no interferir
+        const scrollableY = e.target && e.target.closest && (
+          e.target.closest('.overflow-y-auto') || 
+          e.target.closest('[data-modal]') ||
+          e.target.closest('textarea') ||
+          e.target.closest('.modal-scroll')
+        );
+        if (scrollableY && scrollableY !== container) return;
+
+        // 3. Si el usuario ya está haciendo scroll horizontal natural con trackpad, dejarlo fluir
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+
+        // 4. Si el contenedor no tiene desborde horizontal real en esta pantalla, no bloquear
+        if (container.scrollWidth <= container.clientWidth) return;
+
+        // 5. Convertir desplazamiento vertical de rueda en desplazamiento horizontal del carrusel
         if (e.deltaY !== 0) {
           e.preventDefault();
-          container.scrollBy({ left: e.deltaY > 0 ? 100 : -100, behavior: 'smooth' });
+          container.scrollBy({ left: e.deltaY > 0 ? 120 : -120, behavior: 'smooth' });
         }
       };
       
-      // Pasamos passive: false para poder hacer preventDefault y evitar que la página baje
       container.addEventListener('wheel', handleWheel, { passive: false });
       return () => container.removeEventListener('wheel', handleWheel);
     };

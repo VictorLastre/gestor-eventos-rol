@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 
 function TarjetaTaller({
   taller,
@@ -215,13 +216,18 @@ function TarjetaTaller({
       </div>
 
       {/* MODAL DETALLES COMPLETOS / PERGAMINO */}
-      {mostrarDetalles && (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-300">
+      {mostrarDetalles && typeof document !== 'undefined' && createPortal(
+        <div 
+          onClick={() => setMostrarDetalles(false)}
+          onWheel={(e) => e.stopPropagation()}
+          className="fixed inset-0 z-[400] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-in fade-in duration-300 overflow-y-auto"
+        >
           <div 
-            className="bg-zinc-950 border border-purple-500/30 w-full max-w-2xl rounded-[2.5rem] p-6 sm:p-8 shadow-2xl relative overflow-hidden max-h-[90vh] flex flex-col"
+            className="bg-zinc-950 border border-purple-500/30 w-full max-w-2xl my-auto rounded-[2.5rem] p-6 sm:p-8 shadow-2xl relative max-h-[90vh] flex flex-col focus:outline-none modal-scroll"
             onClick={e => e.stopPropagation()}
+            tabIndex={-1}
           >
-            <div className="flex justify-between items-start gap-4 mb-4 pb-4 border-b border-zinc-800">
+            <div className="flex justify-between items-start gap-4 mb-4 pb-4 border-b border-zinc-800 shrink-0">
               <div>
                 <span className={`inline-block text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-full border mb-2 ${getTipoColor(taller.tipo)}`}>
                   🎓 {taller.tipo || 'Taller'}
@@ -241,7 +247,7 @@ function TarjetaTaller({
               </button>
             </div>
 
-            <div className="overflow-y-auto space-y-4 pr-1 scrollbar-hide flex-1">
+            <div className="overflow-y-auto space-y-4 pr-2 modal-scroll flex-1">
               {/* Descripción */}
               <div>
                 <h4 className="text-xs font-black uppercase tracking-widest text-zinc-500 mb-2">Acerca del Taller</h4>
@@ -305,7 +311,7 @@ function TarjetaTaller({
               )}
             </div>
 
-            <div className="pt-4 border-t border-zinc-800 flex justify-end gap-3 mt-4">
+            <div className="pt-4 border-t border-zinc-800 flex justify-end gap-3 mt-4 shrink-0">
               <button
                 onClick={() => setMostrarDetalles(false)}
                 className="px-6 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 rounded-xl text-xs font-black uppercase tracking-widest cursor-pointer border border-zinc-800"
@@ -314,7 +320,8 @@ function TarjetaTaller({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>
