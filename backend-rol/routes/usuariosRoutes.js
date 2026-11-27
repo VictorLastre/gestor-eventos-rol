@@ -405,33 +405,76 @@ router.post('/votaciones/:id/votar', verificarToken, (req, res) => {
   });
 });
 
-// ✨ HARD RESET DE CONTRASEÑA (NUEVO - SOLO PARA ADMINS)
-router.put('/:id/hard-reset', verificarToken, async (req, res) => {
-  if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
+// ✨ HARD RESET DE CONTRASEÑA (CON CONTROL ESTRICTO DE JERARQUÍA)
+router.put('/:id/hard-reset', verificarToken, (req, res) => {
+  const solicitanteRol = req.usuario.rol;
+  const solicitanteId = req.usuario.id;
+  const targetId = req.params.id;
+
+  if (solicitanteRol !== 'admin' && solicitanteRol !== 'superadmin') {
     return res.status(403).json({ error: 'Solo los líderes del gremio tienen este poder.' });
   }
 
-  const defaultPassword = 'Aventurero2026!'; // Contraseña por defecto
+  // 1. Buscamos primero al usuario objetivo para evaluar su rol y existencia
+  db.query("SELECT id, nombre, rol FROM usuarios WHERE id = ?", [targetId], async (err, resultados) => {
+    if (err) {
+      console.error("Error al buscar usuario para hard-reset:", err);
+      return res.status(500).json({ error: 'Error al consultar los registros del gremio.' });
+    }
 
-  try {
-    const hash = await bcrypt.hash(defaultPassword, 10);
-    
-    db.query("UPDATE usuarios SET password = ?, reset_password_token = NULL, reset_password_expires = NULL WHERE id = ?", [hash, req.params.id], (err) => {
-      if (err) return res.status(500).json({ error: 'Error al forzar la contraseña.' });
+    if (!resultados || resultados.length === 0) {
+      return res.status(404).json({ error: 'El aventurero no fue hallado en los registros del gremio.' });
+    }
+
+    const targetUser = resultados[0];
+    const targetRol = targetUser.rol;
+
+    // 🛡️ CONTROL DE JERARQUÍA ESTRICTO:
+    // - Si el usuario objetivo es 'superadmin', SOLO un 'superadmin' puede restablecerlo.
+    if (targetRol === 'superadmin' && solicitanteRol !== 'superadmin') {
+      return res.status(403).json({ 
+        error: 'Permiso denegado. Solo el Superadministrador puede restablecer la contraseña de una cuenta de Alto Mando Supremo.' 
+      });
+    }
+
+    // - Si el usuario objetivo es 'admin', SOLO un 'superadmin' puede restablecerlo (un admin no puede resetear a otro admin).
+    if (targetRol === 'admin' && solicitanteRol !== 'superadmin' && Number(solicitanteId) !== Number(targetUser.id)) {
+      return res.status(403).json({ 
+        error: 'Permiso denegado. Solo el Superadministrador puede restablecer la contraseña de otro Administrador.' 
+      });
+    }
+
+    const defaultPassword = 'Aventurero2026!'; // Contraseña temporal por defecto
+
+    try {
+      const hash = await bcrypt.hash(defaultPassword, 10);
       
-      db.query("SELECT nombre FROM usuarios WHERE id = ?", [req.params.id], (err, result) => {
-          const nombreReseteado = result[0]?.nombre || 'Desconocido';
-          registrarLog(req.usuario, 'HARD_RESET_PASS', `Hizo un hard reset a la contraseña de ${nombreReseteado}.`);
-      });
+      db.query(
+        "UPDATE usuarios SET password = ?, reset_password_token = NULL, reset_password_expires = NULL WHERE id = ?",
+        [hash, targetUser.id],
+        (errUpdate) => {
+          if (errUpdate) {
+            console.error("Error al forzar contraseña:", errUpdate);
+            return res.status(500).json({ error: 'Error al forzar la contraseña en la base de datos.' });
+          }
 
-      res.status(200).json({ 
-        mensaje: 'Contraseña forjada con éxito', 
-        temporal: defaultPassword 
-      });
-    });
-  } catch (error) {
-    res.status(500).json({ error: 'Error interno en la magia del servidor.' });
-  }
+          registrarLog(
+            req.usuario,
+            'HARD_RESET_PASS',
+            `Hizo un hard reset a la contraseña de ${targetUser.nombre} (Rol: ${targetRol}, ID: ${targetUser.id}).`
+          );
+
+          res.status(200).json({ 
+            mensaje: 'Contraseña forjada con éxito', 
+            temporal: defaultPassword 
+          });
+        }
+      );
+    } catch (error) {
+      console.error("Error en hash de hard-reset:", error);
+      res.status(500).json({ error: 'Error interno en la magia del servidor.' });
+    }
+  });
 });
 
 // NOTIFICACIONES Y CENSO

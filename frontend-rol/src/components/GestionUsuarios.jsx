@@ -7,6 +7,7 @@ import { io } from 'socket.io-client';
 import AvatarUsuario from '../components/AvatarUsuario';
 
 function GestionUsuarios({ setVista, clubActivo }) {
+  const usuarioLogueado = JSON.parse(localStorage.getItem('usuario')) || {};
   const [solicitudes, setSolicitudes] = useState([]);
   const [votaciones, setVotaciones] = useState([]); 
   const [pestanaActiva, setPestanaActiva] = useState('peticiones');
@@ -436,7 +437,9 @@ function GestionUsuarios({ setVista, clubActivo }) {
                               </>
                             )}
                             
-                            <button onClick={() => aplicarHardReset(user)} className="w-8 h-8 md:w-10 md:h-10 bg-zinc-950 border border-zinc-800 rounded-xl hover:border-red-500 hover:text-red-500 transition-all text-sm" title="Forzar restablecimiento de contraseña (Hard Reset)">🔑</button>
+                            {(usuarioLogueado.rol === 'superadmin' || (usuarioLogueado.rol === 'admin' && user.rol !== 'admin' && user.rol !== 'superadmin')) && (
+                              <button onClick={() => aplicarHardReset(user)} className="w-8 h-8 md:w-10 md:h-10 bg-zinc-950 border border-zinc-800 rounded-xl hover:border-red-500 hover:text-red-500 transition-all text-sm" title="Forzar restablecimiento de contraseña (Hard Reset)">🔑</button>
+                            )}
 
                           </div>
                         </td>
