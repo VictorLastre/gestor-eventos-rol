@@ -101,6 +101,7 @@ const reputacionRoutes = require('./routes/reputacionRoutes');
 const crawlerRoutes = require('./routes/crawlerRoutes');
 const clubesRoutes = require('./routes/clubesRoutes');
 const talleresRoutes = require('./routes/talleresRoutes');
+const pushRoutes = require('./routes/pushRoutes');
 
 // ✨ RUTAS DEL BACKEND ✨
 app.use('/api', authRoutes); 
@@ -115,12 +116,19 @@ app.use('/api/reputacion', reputacionRoutes);
 app.use('/api/crawler', crawlerRoutes);
 app.use('/api/clubes', clubesRoutes);
 app.use('/api/talleres', talleresRoutes);
+app.use('/api/push', pushRoutes);
 
 // ✨ SERVIR EL FRONTEND DE VITE ✨
 // Le decimos a Express que busque los archivos visuales en tu carpeta 'public'
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders: (res, filePath) => {
-    if (filePath.endsWith('.js')) {
+    if (filePath.endsWith('sw.js')) {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    } else if (filePath.endsWith('.webmanifest')) {
+      res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+    } else if (filePath.endsWith('.js')) {
       res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     } else if (filePath.endsWith('.html')) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -142,6 +150,9 @@ const PUERTO = process.env.PORT || 8080;
 // ✨ INICIAR CRON DE AVISOS SEMANALES
 const asegurarMultiClub = require('./config/asegurarMultiClub');
 asegurarMultiClub();
+
+const { asegurarTablasPush } = require('./utils/push');
+asegurarTablasPush();
 
 const iniciarCronAvisos = require('./cron/avisosSemanales');
 iniciarCronAvisos();

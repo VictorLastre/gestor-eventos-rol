@@ -4,6 +4,7 @@ const rateLimit = require('express-rate-limit');
 const db = require('../config/db');
 const verificarToken = require('../middlewares/auth');
 const { emitirAClub } = require('../utils/socketNotifier');
+const { enviarPushAdmins } = require('../utils/push');
 
 const MAX_LONGITUD_MENSAJE = 2000;
 const MAX_LONGITUD_TIPO = 50;
@@ -50,6 +51,14 @@ router.post('/', buzonLimiter, (req, res) => {
     // Opcional: Notificar a los admins conectados (Socket.io)
     const io = req.app.get('io');
     if (io) emitirAClub(io, 'nuevo-mensaje-buzon', { club_id: idClub }, idClub);
+
+    // 🔔 Aviso Push al Canal de Admins
+    enviarPushAdmins({
+      titulo: `📬 Nuevo mensaje en el Buzón (${tipoFinal})`,
+      cuerpo: mensajeLimpio.slice(0, 160),
+      url: '/',
+      registrarHistorial: true
+    });
 
     res.status(201).json({ success: true, message: 'Mensaje depositado en el buzón.' });
   });

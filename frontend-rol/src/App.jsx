@@ -4,6 +4,7 @@ import Swal from 'sweetalert2';
 import { io } from 'socket.io-client';
 
 import { fetchProtegido } from './utils/api';
+import { esAppInstalada, habilitarPWAParaAdmin, deshabilitarPWA } from './utils/pwa';
 
 import Landing from './components/Landing'; 
 
@@ -73,6 +74,16 @@ function App() {
   });
 
   const [mostrarCumpleanos, setMostrarCumpleanos] = useState(false); 
+  const appInstalada = esAppInstalada();
+
+  // 📲 Habilitar instalación PWA y Service Worker SOLO para Administradores / Superadmin
+  useEffect(() => {
+    if (usuarioLogueado && (usuarioLogueado.rol === 'admin' || usuarioLogueado.rol === 'superadmin')) {
+      habilitarPWAParaAdmin();
+    } else {
+      deshabilitarPWA();
+    }
+  }, [usuarioLogueado?.rol]);
 
   // Cambiar vista interna y registrar paso en el historial del navegador
   const cambiarVista = (nuevaVista, metadata = {}) => {
@@ -673,7 +684,7 @@ function App() {
             }} 
           />
         )}
-        {vistaActual === 'cripta' && (!clubActivo || clubActivo.id === 1) && (
+        {!appInstalada && vistaActual === 'cripta' && (!clubActivo || clubActivo.id === 1) && (
           <CriptaJuego 
             usuarioLogueado={usuarioLogueado} 
             alActualizarUsuario={setUsuarioLogueado}

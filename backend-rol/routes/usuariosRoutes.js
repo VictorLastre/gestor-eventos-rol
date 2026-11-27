@@ -7,6 +7,7 @@ const { enviarMensajeTelegram } = require('../utils/telegram');
 const { calcularLogrosUsuario } = require('../utils/calcularLogros'); 
 const { generarTokenVinculo } = require('../utils/telegramLink');
 const { esPasswordValida, MENSAJE_ERROR_PASSWORD } = require('../utils/validarPassword');
+const { enviarPushAdmins } = require('../utils/push');
 
 // ✨ FUNCIÓN DEL ESCRIBA: REGISTRO EN LA BITÁCORA
 const registrarLog = (usuario, accion, descripcion) => {
@@ -247,6 +248,15 @@ router.post('/solicitar-dm', verificarToken, (req, res) => {
 
     const io = req.app.get('io');
     if (io) io.emit('actualizacion-solicitudes');
+
+    // 🔔 Aviso Push al Canal de Admins
+    enviarPushAdmins({
+      titulo: '🎲 Nueva Petición de Dungeon Master',
+      cuerpo: `${req.usuario.nombre} ha solicitado formalmente el rango de DM.`,
+      url: '/',
+      registrarHistorial: true
+    });
+
     res.status(200).send('¡Tu solicitud ha sido enviada!');
   });
 });

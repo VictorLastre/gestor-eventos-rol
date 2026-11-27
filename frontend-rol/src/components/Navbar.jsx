@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Swal from 'sweetalert2';
 import { fetchProtegido } from '../utils/api';
+import { esAppInstalada } from '../utils/pwa';
 import LogoSVG from '../assets/Logo.svg'; 
 import { io } from 'socket.io-client';
 
@@ -314,7 +315,7 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
               </button>
             {esAdmin && (
               <>
-                {(!clubActivo || clubActivo.id === 1) && (
+                {!esAppInstalada() && (!clubActivo || clubActivo.id === 1) && (
                   <button 
                     onClick={() => setVista('cripta')}
                     className="text-[10px] md:text-xs font-black uppercase tracking-widest text-emerald-400 hover:text-white transition-all py-2.5 md:py-3 px-4 md:px-6 rounded-lg md:rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-600 focus:outline-none flex items-center gap-1.5 md:gap-2 whitespace-nowrap"
