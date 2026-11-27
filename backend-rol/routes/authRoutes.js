@@ -5,10 +5,7 @@ const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 const rateLimit = require('express-rate-limit');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'secreto_temporal_de_emergencia';
-if (!process.env.JWT_SECRET) {
-  console.warn('⚠️ ADVERTENCIA: JWT_SECRET no está configurado en .env. Se recomienda configurarlo.');
-}
+const { JWT_SECRET } = require('../config/jwt');
 
 // 🛡️ Limitador de peticiones para mitigar ataques de fuerza bruta
 const authLimiter = rateLimit({

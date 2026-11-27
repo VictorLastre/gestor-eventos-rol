@@ -5,6 +5,7 @@ const verificarToken = require('../middlewares/auth');
 const bcrypt = require('bcrypt');
 const { enviarMensajeTelegram } = require('../utils/telegram');
 const { calcularLogrosUsuario } = require('../utils/calcularLogros'); 
+const { generarTokenVinculo } = require('../utils/telegramLink');
 
 // ✨ FUNCIÓN DEL ESCRIBA: REGISTRO EN LA BITÁCORA
 const registrarLog = (usuario, accion, descripcion) => {
@@ -13,6 +14,12 @@ const registrarLog = (usuario, accion, descripcion) => {
     if (err) console.error("❌ Error en bitácora:", err);
   });
 };
+
+// 🔗 ENLACE FIRMADO PARA VINCULAR TELEGRAM (evita que alguien vincule cuentas ajenas)
+router.get('/telegram-link', verificarToken, (req, res) => {
+  const bot = process.env.TELEGRAM_BOT_USERNAME || 'CuervosMensajeros_bot';
+  res.json({ url: `https://t.me/${bot}?start=${generarTokenVinculo(req.usuario.id)}` });
+});
 
 // 1. MIS CRÓNICAS
 router.get('/mis-cronicas', verificarToken, (req, res) => {
@@ -314,25 +321,54 @@ router.put('/:id/rechazar-dm', verificarToken, (req, res) => {
   });
 });
 
+// ✨ CAMBIO DE ROL DIRECTO (CON CONTROL ESTRICTO DE JERARQUÍA)
+// - Nadie puede asignar 'superadmin' por esta vía.
+// - Un admin solo puede alternar entre 'jugador' y 'dm' sobre jugadores/DMs.
+// - Solo el superadmin puede asignar 'admin' o modificar a otro admin.
+// - La cuenta superadmin no puede ser modificada por esta vía.
 router.put('/:id/rol', verificarToken, (req, res) => {
-  if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') return res.status(403).json({ error: 'Sin autoridad.' });
+  const solicitanteRol = req.usuario.rol;
+  if (solicitanteRol !== 'admin' && solicitanteRol !== 'superadmin') return res.status(403).json({ error: 'Sin autoridad.' });
 
-  const { rol } = req.body; 
-  const usuarioId = req.params.id;
-  let sqlUpdate = rol === 'dm' ? 
-    'UPDATE usuarios SET rol = ?, solicita_dm = 0, es_dm_nuevo = 1 WHERE id = ?' : 
-    'UPDATE usuarios SET rol = ?, solicita_dm = 0, es_dm_nuevo = 0 WHERE id = ?';
+  const { rol } = req.body;
+  const usuarioId = parseInt(req.params.id, 10);
+  if (isNaN(usuarioId)) return res.status(400).json({ error: 'Identificador inválido.' });
 
-  db.query(sqlUpdate, [rol, usuarioId], (err) => {
-    if (err) return res.status(500).json({ error: 'Error.' });
-    
-    db.query("SELECT nombre FROM usuarios WHERE id = ?", [usuarioId], (err, result) => {
-        registrarLog(req.usuario, 'CAMBIO_ROL_MANUAL', `Cambió el rango de ${result[0]?.nombre} a ${rol.toUpperCase()}.`);
+  const rolesPermitidos = solicitanteRol === 'superadmin' ? ['jugador', 'dm', 'admin'] : ['jugador', 'dm'];
+  if (!rolesPermitidos.includes(rol)) {
+    return res.status(403).json({ error: 'No tienes autoridad para asignar ese rango.' });
+  }
+
+  if (usuarioId === Number(req.usuario.id)) {
+    return res.status(403).json({ error: 'No puedes modificar tu propio rango.' });
+  }
+
+  db.query("SELECT id, nombre, rol FROM usuarios WHERE id = ?", [usuarioId], (err, resultados) => {
+    if (err) return res.status(500).json({ error: 'Error al consultar los registros del gremio.' });
+    if (!resultados || resultados.length === 0) return res.status(404).json({ error: 'El aventurero no fue hallado.' });
+
+    const objetivo = resultados[0];
+
+    if (objetivo.rol === 'superadmin') {
+      return res.status(403).json({ error: 'El rango del Superadministrador no puede modificarse.' });
+    }
+    if (objetivo.rol === 'admin' && solicitanteRol !== 'superadmin') {
+      return res.status(403).json({ error: 'Solo el Superadministrador puede modificar el rango de un Administrador.' });
+    }
+
+    const sqlUpdate = rol === 'dm'
+      ? 'UPDATE usuarios SET rol = ?, solicita_dm = 0, es_dm_nuevo = 1 WHERE id = ?'
+      : 'UPDATE usuarios SET rol = ?, solicita_dm = 0, es_dm_nuevo = 0 WHERE id = ?';
+
+    db.query(sqlUpdate, [rol, usuarioId], (errUpdate) => {
+      if (errUpdate) return res.status(500).json({ error: 'Error al modificar el rango.' });
+
+      registrarLog(req.usuario, 'CAMBIO_ROL_MANUAL', `Cambió el rango de ${objetivo.nombre} de ${objetivo.rol.toUpperCase()} a ${rol.toUpperCase()}.`);
+
+      const io = req.app.get('io');
+      if (io) io.emit('actualizacion-usuarios');
+      res.status(200).json({ mensaje: 'Rango modificado.' });
     });
-
-    const io = req.app.get('io');
-    if (io) io.emit('actualizacion-usuarios');
-    res.status(200).json({ mensaje: 'Rango modificado.' });
   });
 });
 

@@ -548,9 +548,21 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
                         📢 1. Unirse al Canal
                       </a>
                       <a 
-                        href={`https://t.me/CuervosMensajeros_bot?start=${usuarioGuardado?.id}`} 
-                        target="_blank" 
-                        rel="noreferrer"
+                        href="#"
+                        onClick={async (e) => {
+                          e.preventDefault();
+                          // Abrimos la pestaña de inmediato (evita bloqueadores de popups) y luego cargamos el enlace firmado
+                          const ventana = window.open('', '_blank');
+                          try {
+                            const res = await fetchProtegido('/api/usuarios/telegram-link');
+                            const data = await res.json();
+                            if (!res.ok || !data.url) throw new Error(data.error || 'Sin enlace');
+                            if (ventana) ventana.location.href = data.url; else window.location.href = data.url;
+                          } catch (err) {
+                            if (ventana) ventana.close();
+                            if (err !== 'Sesión expirada') Swal.fire({ title: 'Error', text: 'No se pudo generar el enlace de Telegram.', icon: 'error', background: '#18181b', color: '#fff' });
+                          }
+                        }}
                         className="bg-[#24A1DE] hover:bg-[#1d8ec5] text-white px-4 py-2.5 md:px-6 md:py-3 rounded-xl text-xs md:text-sm font-black tracking-wide transition-all shadow-lg shadow-sky-900/20 flex items-center justify-center gap-2 whitespace-nowrap"
                       >
                         <svg viewBox="0 0 24 24" className="w-4 h-4 md:w-5 md:h-5 fill-current" xmlns="http://www.w3.org/2000/svg">

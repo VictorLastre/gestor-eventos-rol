@@ -203,6 +203,7 @@ function GestionUsuarios({ setVista, clubActivo }) {
       try {
         const res = await fetchProtegido(`/api/usuarios/${id}/rol`, { method: 'PUT', body: JSON.stringify({ rol: nuevoRol }) });
         if (res.ok) { Swal.fire({ title: '¡Rango Alterado!', icon: 'success', background: '#09090b', color: '#fff', customClass: { popup: 'border border-emerald-500/30 rounded-[2rem]' } }); cargarCenso(); }
+        else { const data = await res.json().catch(() => ({})); Swal.fire({ title: 'Acción denegada', text: data.error || 'No se pudo modificar el rango.', icon: 'error', background: '#09090b', color: '#fff', customClass: { popup: 'border border-red-500/30 rounded-[2rem]' } }); }
       } catch (e) { if (e !== 'Sesión expirada') console.error(e); }
     }
   };
@@ -433,7 +434,7 @@ function GestionUsuarios({ setVista, clubActivo }) {
                               <>
                                 {user.rol !== 'admin' && <button onClick={() => proponerAdmin(user.id, user.nombre)} className="w-8 h-8 md:w-10 md:h-10 bg-zinc-950 border border-zinc-800 rounded-xl hover:border-amber-500 hover:text-amber-500 transition-all text-sm" title="Proponer al Senado">👑</button>}
                                 {user.rol !== 'dm' && user.rol !== 'admin' && <button onClick={() => cambiarRolDirecto(user.id, user.nombre, 'dm')} className="w-8 h-8 md:w-10 md:h-10 bg-zinc-950 border border-zinc-800 rounded-xl hover:border-purple-500 hover:text-purple-400 transition-all text-sm" title="Ascender a DM">🎲</button>}
-                                {user.rol !== 'jugador' && <button onClick={() => cambiarRolDirecto(user.id, user.nombre, 'jugador')} className="w-8 h-8 md:w-10 md:h-10 bg-zinc-950 border border-zinc-800 rounded-xl hover:border-red-500 hover:text-red-500 transition-all text-sm" title="Revocar Rango">✕</button>}
+                                {user.rol !== 'jugador' && (user.rol !== 'admin' || usuarioLogueado.rol === 'superadmin') && user.id !== usuarioLogueado.id && <button onClick={() => cambiarRolDirecto(user.id, user.nombre, 'jugador')} className="w-8 h-8 md:w-10 md:h-10 bg-zinc-950 border border-zinc-800 rounded-xl hover:border-red-500 hover:text-red-500 transition-all text-sm" title="Revocar Rango">✕</button>}
                               </>
                             )}
                             

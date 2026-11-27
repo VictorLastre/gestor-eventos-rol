@@ -5,14 +5,14 @@ const db = require('../config/db');
 const verificarToken = require('../middlewares/auth');
 const { emitirAClub } = require('../utils/socketNotifier');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'secreto_temporal_de_emergencia';
+const { JWT_SECRET } = require('../config/jwt');
 
 // Helper para extraer usuario opcional sin bloquear la petición pública
 const extraerUsuarioOpcional = (req) => {
-  const token = req.headers['authorization'];
+  const token = verificarToken.extraerToken(req);
   if (!token) return null;
   try {
-    return jwt.verify(token, JWT_SECRET);
+    return jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
   } catch (e) {
     return null;
   }
