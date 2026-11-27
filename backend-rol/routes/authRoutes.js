@@ -6,6 +6,7 @@ const db = require('../config/db');
 const rateLimit = require('express-rate-limit');
 
 const { JWT_SECRET } = require('../config/jwt');
+const { esPasswordValida, MENSAJE_ERROR_PASSWORD } = require('../utils/validarPassword');
 
 // 🛡️ Limitador de peticiones para mitigar ataques de fuerza bruta
 const authLimiter = rateLimit({
@@ -44,10 +45,9 @@ router.post('/registro', authLimiter, async (req, res) => {
   }
 
   // Validación de contraseña segura para proteger el gremio
-  const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z\d@$!%*?&._-]{8,}$/;
-  if (!passwordRegex.test(password)) {
+  if (!esPasswordValida(password)) {
     return res.status(400).json({ 
-      error: 'La contraseña debe tener al menos 8 caracteres, una mayúscula, una minúscula y un número.' 
+      error: MENSAJE_ERROR_PASSWORD
     });
   }
 

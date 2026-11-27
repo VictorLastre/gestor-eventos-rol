@@ -1,4 +1,5 @@
 const express = require('express');
+const net = require('net');
 const router = express.Router();
 const db = require('../config/db');
 const verificarToken = require('../middlewares/auth');
@@ -46,28 +47,40 @@ router.get('/', async (req, res) => {
 // 0. DETECTAR CLUB POR IP / GEOLOCALIZACIÓN (Público)
 router.get('/detectar/geo', async (req, res) => {
   try {
-    let ip = req.headers['cf-connecting-ip'] || 
-             req.headers['x-real-ip'] || 
-             req.headers['x-forwarded-for']?.split(',')[0]?.trim() || 
-             req.socket.remoteAddress || '';
+    let ipCruda = req.headers['cf-connecting-ip'] || 
+                  req.headers['x-real-ip'] || 
+                  req.headers['x-forwarded-for']?.split(',')[0]?.trim() || 
+                  req.socket.remoteAddress || '';
 
-    if (ip.startsWith('::ffff:')) {
-      ip = ip.replace('::ffff:', '');
+    ipCruda = String(ipCruda).trim();
+    if (ipCruda.startsWith('::ffff:')) {
+      ipCruda = ipCruda.replace('::ffff:', '');
     }
 
-    const esLocal = ip === '::1' || ip === '127.0.0.1' || ip.startsWith('192.168.') || ip.startsWith('10.');
+    // 🛡️ Validación estricta del formato de IP (evita SSRF / inyección de ruta en la petición externa)
+    const ipValida = net.isIP(ipCruda) !== 0 ? ipCruda : '';
+
+    const esPrivadaOLocal = (ip) => {
+      if (!ip) return true;
+      if (ip === '::1' || ip === '127.0.0.1' || ip.startsWith('127.') || ip.startsWith('10.') || ip.startsWith('192.168.')) return true;
+      if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)) return true;
+      const lower = ip.toLowerCase();
+      if (lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80:')) return true;
+      return false;
+    };
 
     let ciudadDetectada = '';
     let provinciaDetectada = '';
 
-    if (!esLocal && ip && !ip.startsWith('172.')) {
+    if (ipValida && !esPrivadaOLocal(ipValida)) {
       try {
-        const respuesta = await fetch(`http://ip-api.com/json/${ip}?fields=status,country,regionName,city`, { signal: AbortSignal.timeout(2500) });
+        // 🔒 Consulta por HTTPS con IP validada y codificada
+        const respuesta = await fetch(`https://ipwho.is/${encodeURIComponent(ipValida)}`, { signal: AbortSignal.timeout(2500) });
         if (respuesta.ok) {
           const dataGeo = await respuesta.json();
-          if (dataGeo.status === 'success') {
+          if (dataGeo.success) {
             ciudadDetectada = dataGeo.city || '';
-            provinciaDetectada = dataGeo.regionName || '';
+            provinciaDetectada = dataGeo.region || '';
           }
         }
       } catch (e) {
@@ -93,7 +106,7 @@ router.get('/detectar/geo', async (req, res) => {
     }
 
     res.json({
-      ip,
+      ip: ipValida,
       ciudadDetectada,
       provinciaDetectada,
       clubSugerido

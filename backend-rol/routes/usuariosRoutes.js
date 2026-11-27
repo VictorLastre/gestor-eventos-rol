@@ -6,6 +6,7 @@ const bcrypt = require('bcrypt');
 const { enviarMensajeTelegram } = require('../utils/telegram');
 const { calcularLogrosUsuario } = require('../utils/calcularLogros'); 
 const { generarTokenVinculo } = require('../utils/telegramLink');
+const { esPasswordValida, MENSAJE_ERROR_PASSWORD } = require('../utils/validarPassword');
 
 // ✨ FUNCIÓN DEL ESCRIBA: REGISTRO EN LA BITÁCORA
 const registrarLog = (usuario, accion, descripcion) => {
@@ -199,6 +200,9 @@ router.put('/perfil', verificarToken, async (req, res) => {
     let cambioPass = false;
 
     if (password && password.trim() !== "") {
+      if (!esPasswordValida(password)) {
+        return res.status(400).json({ error: MENSAJE_ERROR_PASSWORD });
+      }
       const salt = await bcrypt.genSalt(10);
       const hash = await bcrypt.hash(password, salt);
       if (fecha_nacimiento) {

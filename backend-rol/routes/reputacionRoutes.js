@@ -6,17 +6,31 @@ const verificarToken = require('../middlewares/auth');
 // POST /api/reputacion - Enviar una evaluación (Honor/Deshonor)
 router.post('/', verificarToken, async (req, res) => {
   const { evaluado_id, partida_id, voto, etiqueta } = req.body;
-  const evaluador_id = req.usuario.id;
+  const evaluador_id = Number(req.usuario.id);
+  const evaluadoIdNum = Number(evaluado_id);
+  const partidaIdNum = Number(partida_id);
+  const votoNumerico = Number(voto);
 
-  if (evaluador_id === evaluado_id) {
+  if (!Number.isInteger(evaluadoIdNum) || evaluadoIdNum <= 0 || !Number.isInteger(partidaIdNum) || partidaIdNum <= 0) {
+    return res.status(400).json({ error: 'Identificadores de partida o usuario inválidos.' });
+  }
+
+  // 🛡️ Restricción estricta: solo se permite +1 (Honor) o -1 (Deshonor)
+  if (votoNumerico !== 1 && votoNumerico !== -1) {
+    return res.status(400).json({ error: 'El voto debe ser únicamente +1 (Honor) o -1 (Deshonor).' });
+  }
+
+  if (evaluador_id === evaluadoIdNum) {
     return res.status(400).json({ error: 'No puedes evaluarte a ti mismo.' });
   }
+
+  const etiquetaLimpia = typeof etiqueta === 'string' ? etiqueta.trim().slice(0, 100) : null;
 
   try {
     // 1. Validar que la partida exista y esté finalizada
     const [partidas] = await db.promise().query(
       "SELECT p.id, e.estado FROM partidas p JOIN eventos e ON p.evento_id = e.id WHERE p.id = ?",
-      [partida_id]
+      [partidaIdNum]
     );
 
     if (partidas.length === 0) {
@@ -32,14 +46,14 @@ router.post('/', verificarToken, async (req, res) => {
       `SELECT usuario_id FROM inscripciones WHERE partida_id = ? 
        UNION 
        SELECT dungeon_master_id FROM partidas WHERE id = ?`,
-      [partida_id, partida_id]
+      [partidaIdNum, partidaIdNum]
     );
 
-    const idsParticipantes = participantes.map(p => p.usuario_id);
+    const idsParticipantes = participantes.map(p => Number(p.usuario_id));
     if (!idsParticipantes.includes(evaluador_id)) {
       return res.status(403).json({ error: 'No participaste en esta mesa.' });
     }
-    if (!idsParticipantes.includes(evaluado_id)) {
+    if (!idsParticipantes.includes(evaluadoIdNum)) {
       return res.status(400).json({ error: 'El usuario evaluado no participó en esta mesa.' });
     }
 
@@ -49,7 +63,7 @@ router.post('/', verificarToken, async (req, res) => {
       VALUES (?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE voto = VALUES(voto), etiqueta = VALUES(etiqueta)
     `;
-    await db.promise().query(sql, [evaluador_id, evaluado_id, partida_id, voto, etiqueta]);
+    await db.promise().query(sql, [evaluador_id, evaluadoIdNum, partidaIdNum, votoNumerico, etiquetaLimpia]);
 
     const io = req.app.get('io');
     if (io) io.emit('actualizacion-usuarios');
