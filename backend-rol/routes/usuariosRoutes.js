@@ -189,6 +189,20 @@ router.put('/fecha-nacimiento', verificarToken, (req, res) => {
   });
 });
 
+// 👑 RETRATOS OFICIALES EN USO (Exclusivos para Admins de Santa Rosa / Club #1)
+router.get('/retratos-ocupados', verificarToken, async (req, res) => {
+  try {
+    const [rows] = await db.promise().query(
+      "SELECT avatar FROM usuarios WHERE avatar LIKE 'portrait:%' AND id != ?",
+      [req.usuario.id]
+    );
+    res.json((rows || []).map(r => r.avatar));
+  } catch (err) {
+    console.error('Error al consultar retratos ocupados:', err);
+    res.status(500).json({ error: 'Error al consultar retratos.' });
+  }
+});
+
 // ✨ ACTUALIZAR PERFIL (Con registro en bitácora)
 router.put('/perfil', verificarToken, async (req, res) => {
   const { nombre, nombre_completo, email, password, avatar, telegram_chat_id, biografia, fecha_nacimiento } = req.body;
@@ -200,6 +214,21 @@ router.put('/perfil', verificarToken, async (req, res) => {
     if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
       const [uActual] = await db.promise().query('SELECT avatar FROM usuarios WHERE id = ?', [idUsuario]);
       avatarFinal = uActual.length > 0 ? uActual[0].avatar : 'guerrero';
+    } else if (typeof avatarFinal === 'string' && avatarFinal.startsWith('portrait:')) {
+      // 👑 Retratos oficiales de la Mesa Directiva: solo Admins de Santa Rosa (club_id = 1) o Superadmin
+      const esAdminSantaRosa = req.usuario.rol === 'superadmin' || (req.usuario.rol === 'admin' && Number(req.usuario.club_id || 1) === 1);
+      if (!esAdminSantaRosa) {
+        return res.status(403).json({ error: 'Los retratos oficiales de la Mesa Directiva son exclusivos para los administradores de Santa Rosa.' });
+      }
+
+      // 🔒 Exclusividad 1 a 1: si otro usuario ya lo tiene en uso, no se puede asignar
+      const [ocupado] = await db.promise().query(
+        'SELECT id FROM usuarios WHERE avatar = ? AND id != ? LIMIT 1',
+        [avatarFinal, idUsuario]
+      );
+      if (ocupado && ocupado.length > 0) {
+        return res.status(409).json({ error: 'Ese retrato oficial ya está siendo utilizado por otro administrador.' });
+      }
     }
 
     let sql;

@@ -38,6 +38,17 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
     password: '' // ✨ AGREGADO: Campo para la nueva contraseña
   });
 
+  const [retratosOcupados, setRetratosOcupados] = useState([]);
+  const esAdminSantaRosa = usuarioGuardado?.rol === 'superadmin' || (usuarioGuardado?.rol === 'admin' && Number(usuarioGuardado?.club_id || 1) === 1);
+
+  useEffect(() => {
+    if (!esAdminSantaRosa) return;
+    fetchProtegido('/api/usuarios/retratos-ocupados')
+      .then(res => (res.ok ? res.json() : []))
+      .then(lista => setRetratosOcupados(Array.isArray(lista) ? lista : []))
+      .catch(() => {});
+  }, [esAdminSantaRosa]);
+
   const cargarCronicas = async () => {
     try {
       const [resCronicas, resHonor] = await Promise.all([
@@ -344,10 +355,11 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
               {/* Selector Interactivo de Avatares (Solo Administradores) */}
               {(usuarioGuardado?.rol === 'admin' || usuarioGuardado?.rol === 'superadmin') ? (
               <div className="pt-4 border-t border-zinc-800/80 space-y-4">
-                {/* 1. Retratos Oficiales de la Asociación (PNJ / Mesa Directiva) */}
+                {/* 1. Retratos Oficiales de la Asociación (Solo Admins de Santa Rosa y disponibles) */}
+                {esAdminSantaRosa && (
                 <div>
                   <span className="text-[11px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5 mb-2.5">
-                    👑 Retratos de la Mesa Directiva & PNJ (Asociación)
+                    👑 Retratos de la Mesa Directiva & PNJ (Solo Admins Santa Rosa)
                   </span>
                   <div className="flex flex-wrap gap-2.5">
                     {[
@@ -360,7 +372,9 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
                       { key: 'portrait:npc_angel', label: 'Martín' },
                       { key: 'portrait:npc_keith', label: 'Keith' },
                       { key: 'portrait:npc_javi', label: 'Javier' }
-                    ].map(item => {
+                    ]
+                      .filter(item => !retratosOcupados.includes(item.key) || perfil.avatar === item.key)
+                      .map(item => {
                       const seleccionado = perfil.avatar === item.key;
                       return (
                         <button
@@ -380,6 +394,7 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
                     })}
                   </div>
                 </div>
+                )}
 
                 {/* 2. Héroes de la Cripta (Pixel Art) */}
                 <div>

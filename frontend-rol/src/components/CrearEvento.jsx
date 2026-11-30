@@ -29,6 +29,7 @@ function CrearEvento({ alCrearEvento, clubActivo, clubes = [] }) {
   const [cupoRol, setCupoRol] = useState('');
   const [cupoJuegos, setCupoJuegos] = useState('');
   const [cupoEscape, setCupoEscape] = useState('');
+  const [aulasDisponibles, setAulasDisponibles] = useState('2');
 
   const cargarLugares = useCallback(async (idClub) => {
     try {
