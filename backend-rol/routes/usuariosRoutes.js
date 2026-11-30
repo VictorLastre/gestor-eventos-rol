@@ -70,9 +70,15 @@ router.get('/mis-cronicas', verificarToken, (req, res) => {
   });
 });
 
+// 🛡️ Aislamiento multi-sede: un admin local solo puede consultar su propia sede
+const resolverClubAdmin = (req) => {
+  if (req.usuario.rol === 'superadmin') return req.query.club_id;
+  return String(req.usuario.club_id || 1);
+};
+
 router.get('/solicitudes-dm', verificarToken, (req, res) => {
   if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') return res.status(403).json({ error: 'Acceso denegado.' });
-  const clubId = req.query.club_id;
+  const clubId = resolverClubAdmin(req);
   let sql = "SELECT id, nombre, email, IFNULL(club_id, 1) as club_id FROM usuarios WHERE solicita_dm = 1 AND rol = 'jugador'";
   const params = [];
   if (clubId && clubId !== 'todos') {
@@ -88,7 +94,7 @@ router.get('/solicitudes-dm', verificarToken, (req, res) => {
 // ✨ SENADO 1: OBTENER VOTACIONES ACTIVAS
 router.get('/votaciones/activas', verificarToken, (req, res) => {
   if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') return res.status(403).json({ error: 'Acceso denegado.' });
-  const clubId = req.query.club_id;
+  const clubId = resolverClubAdmin(req);
 
   let sql = `
     SELECT v.id, v.candidato_id, v.estado, c.nombre as candidato_nombre, p.nombre as proponente_nombre,
@@ -121,7 +127,7 @@ router.get('/votaciones/activas', verificarToken, (req, res) => {
 
 router.get('/estadisticas', verificarToken, (req, res) => {
   if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') return res.status(403).json({ error: 'Acceso denegado.' });
-  const clubId = req.query.club_id;
+  const clubId = resolverClubAdmin(req);
   let sql = `
     SELECT e.id, e.nombre, COUNT(DISTINCT p.id) AS total_mesas, COUNT(i.id) AS total_jugadores
     FROM eventos e LEFT JOIN partidas p ON e.id = p.evento_id LEFT JOIN inscripciones i ON p.id = i.partida_id
@@ -549,7 +555,7 @@ router.get('/notificaciones', verificarToken, (req, res) => {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.max(1, Math.min(2000, parseInt(req.query.limit, 10) || 10));
     const offset = Math.max(0, (page - 1) * limit);
-    const clubId = req.query.club_id;
+    const clubId = resolverClubAdmin(req);
 
     let whereClausula = "";
     const paramsCount = [];

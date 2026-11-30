@@ -16,8 +16,8 @@ function GestionClubes() {
   // Estado para forjar nueva comunidad
   const [datosCrear, setDatosCrear] = useState({
     nombre: '',
-    provincia: 'San Luis',
-    ciudad: 'Merlo',
+    provincia: 'La Pampa',
+    ciudad: 'Santa Rosa',
     ciudadManual: '',
     whatsapp_url: '',
     historia: ''
@@ -78,8 +78,8 @@ function GestionClubes() {
   const abrirModalCrearClub = () => {
     setDatosCrear({
       nombre: '',
-      provincia: 'San Luis',
-      ciudad: 'Merlo',
+      provincia: 'La Pampa',
+      ciudad: 'Santa Rosa',
       ciudadManual: '',
       whatsapp_url: '',
       historia: ''

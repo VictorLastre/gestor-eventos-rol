@@ -76,12 +76,13 @@ router.get('/', verificarToken, (req, res) => {
   let sql = "SELECT * FROM buzon_sugerencias";
   let params = [];
 
-  if (clubId && clubId !== 'todos') {
-    sql += " WHERE IFNULL(club_id, 1) = ?";
-    params.push(parseInt(clubId, 10));
-  } else if (!esSuperAdmin) {
+  if (!esSuperAdmin) {
+    // 🛡️ Aislamiento multi-sede: un admin local solo ve el buzón de su propia sede
     sql += " WHERE IFNULL(club_id, 1) = ?";
     params.push(req.usuario.club_id || 1);
+  } else if (clubId && clubId !== 'todos') {
+    sql += " WHERE IFNULL(club_id, 1) = ?";
+    params.push(parseInt(clubId, 10));
   }
 
   sql += " ORDER BY fecha DESC";

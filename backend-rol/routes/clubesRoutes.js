@@ -188,8 +188,8 @@ router.post('/', verificarSuperAdmin, async (req, res) => {
     admin_usuario_id 
   } = req.body;
 
-  if (!nombre || !nombre.trim()) {
-    return res.status(400).json({ error: 'El nombre de la comunidad es obligatorio.' });
+  if (!nombre || !nombre.trim() || !ciudad || !ciudad.trim() || !provincia || !provincia.trim()) {
+    return res.status(400).json({ error: 'El nombre de la comunidad, la ciudad y la provincia son obligatorios.' });
   }
 
   // Generar o limpiar slug URL-friendly
@@ -215,8 +215,8 @@ router.post('/', verificarSuperAdmin, async (req, res) => {
       nombre.trim(),
       slugLimpio,
       descripcion || null,
-      ciudad ? ciudad.trim() : 'Merlo',
-      provincia ? provincia.trim() : 'San Luis',
+      ciudad.trim(),
+      provincia.trim(),
       logo || null,
       banner || null,
       foto_grupal || null,

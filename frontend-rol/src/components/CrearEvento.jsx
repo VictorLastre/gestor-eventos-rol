@@ -1,8 +1,17 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Swal from 'sweetalert2'; 
 import { fetchProtegido } from '../utils/api'; 
 
 function CrearEvento({ alCrearEvento, clubActivo, clubes = [] }) {
+  const usuarioGuardado = JSON.parse(localStorage.getItem('usuario')) || {};
+  const esSuperAdmin = usuarioGuardado?.rol === 'superadmin';
+  const [clubIdSeleccionado, setClubIdSeleccionado] = useState(() => {
+    if (esSuperAdmin && clubActivo?.id && clubActivo.id !== 'todos') return clubActivo.id;
+    return usuarioGuardado.club_id || 1;
+  });
+
+  const clubActualObj = clubes.find(c => Number(c.id) === Number(clubIdSeleccionado)) || clubActivo || {};
+
   const [nombre, setNombre] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [fecha, setFecha] = useState('');
@@ -10,27 +19,117 @@ function CrearEvento({ alCrearEvento, clubActivo, clubes = [] }) {
   const [horaInicio, setHoraInicio] = useState('16:00');
   const [horaFin, setHoraFin] = useState('20:00');
 
-  // ✨ NUEVOS ESTADOS PARA UBICACIÓN
-  const [lugar, setLugar] = useState('Centro Cultural El Molino');
-  const [ciudad, setCiudad] = useState('Santa Rosa');
+  // 📍 ESTADOS PARA LUGARES GUARDADOS Y UBICACIÓN
+  const [lugaresGuardados, setLugaresGuardados] = useState([]);
+  const [lugarId, setLugarId] = useState('');
+  const [lugar, setLugar] = useState('');
+  const [ciudad, setCiudad] = useState(clubActualObj?.ciudad || '');
 
   // ✨ NUEVOS ESTADOS PARA CUPOS LOGÍSTICOS
   const [cupoRol, setCupoRol] = useState('');
   const [cupoJuegos, setCupoJuegos] = useState('');
   const [cupoEscape, setCupoEscape] = useState('');
-  const [aulasDisponibles, setAulasDisponibles] = useState('2');
 
-  const usuarioGuardado = JSON.parse(localStorage.getItem('usuario')) || {};
-  const esSuperAdmin = usuarioGuardado?.rol === 'superadmin';
-  const [clubIdSeleccionado, setClubIdSeleccionado] = useState(() => {
-    if (clubActivo?.id && clubActivo.id !== 'todos') return clubActivo.id;
-    return usuarioGuardado.club_id || 1;
-  });
+  const cargarLugares = useCallback(async (idClub) => {
+    try {
+      const res = await fetch(`/api/lugares?club_id=${idClub}`);
+      if (!res.ok) return;
+      const lista = await res.json();
+      const arr = Array.isArray(lista) ? lista : [];
+      setLugaresGuardados(arr);
+      if (arr.length > 0) {
+        setLugarId(String(arr[0].id));
+        setLugar(arr[0].nombre);
+        setCiudad(arr[0].ciudad || '');
+      } else {
+        setLugarId('');
+        setLugar('');
+        const clubInfo = clubes.find(c => Number(c.id) === Number(idClub));
+        setCiudad(clubInfo?.ciudad || '');
+      }
+    } catch (e) {
+      console.error('Error cargando lugares:', e);
+    }
+  }, [clubes]);
+
+  useEffect(() => {
+    cargarLugares(clubIdSeleccionado);
+  }, [clubIdSeleccionado, cargarLugares]);
+
+  const manejarSeleccionLugar = (val) => {
+    setLugarId(val);
+    if (!val) {
+      setLugar('');
+      setCiudad(clubActualObj?.ciudad || '');
+      return;
+    }
+    const encontrado = lugaresGuardados.find(l => String(l.id) === String(val));
+    if (encontrado) {
+      setLugar(encontrado.nombre);
+      setCiudad(encontrado.ciudad || clubActualObj?.ciudad || '');
+    }
+  };
+
+  const abrirModalNuevoLugar = async () => {
+    const { value: formValues } = await Swal.fire({
+      title: '📍 Registrar Nuevo Lugar',
+      html: `
+        <div class="flex flex-col gap-3 text-left">
+          <input id="swal-lugar-nombre" class="swal2-input !m-0 !w-full !bg-zinc-900 !text-white !border-zinc-700 !rounded-xl !text-sm" placeholder="Nombre del lugar (ej: Biblioteca Popular)" />
+          <input id="swal-lugar-dir" class="swal2-input !m-0 !w-full !bg-zinc-900 !text-white !border-zinc-700 !rounded-xl !text-sm" placeholder="Dirección (opcional, ej: Av. San Martín 123)" />
+          <input id="swal-lugar-ciudad" class="swal2-input !m-0 !w-full !bg-zinc-900 !text-white !border-zinc-700 !rounded-xl !text-sm" placeholder="Ciudad" value="${clubActualObj?.ciudad || ''}" />
+          <input id="swal-lugar-maps" class="swal2-input !m-0 !w-full !bg-zinc-900 !text-white !border-zinc-700 !rounded-xl !text-sm" placeholder="Enlace Google Maps (opcional, https://...)" />
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: 'Guardar Lugar',
+      cancelButtonText: 'Cancelar',
+      background: '#09090b',
+      color: '#fff',
+      confirmButtonColor: '#10b981',
+      preConfirm: () => {
+        const nombreLugar = document.getElementById('swal-lugar-nombre').value.trim();
+        const ciudadLugar = document.getElementById('swal-lugar-ciudad').value.trim();
+        if (!nombreLugar || !ciudadLugar) {
+          Swal.showValidationMessage('El nombre y la ciudad son obligatorios.');
+          return false;
+        }
+        return {
+          club_id: esSuperAdmin ? parseInt(clubIdSeleccionado, 10) : (usuarioGuardado.club_id || 1),
+          nombre: nombreLugar,
+          direccion: document.getElementById('swal-lugar-dir').value.trim(),
+          ciudad: ciudadLugar,
+          provincia: clubActualObj?.provincia || '',
+          maps_url: document.getElementById('swal-lugar-maps').value.trim()
+        };
+      }
+    });
+
+    if (formValues) {
+      try {
+        const res = await fetchProtegido('/api/lugares', {
+          method: 'POST',
+          body: JSON.stringify(formValues)
+        });
+        const data = await res.json();
+        if (res.ok && data.lugar) {
+          await cargarLugares(clubIdSeleccionado);
+          setLugarId(String(data.lugar.id));
+          setLugar(data.lugar.nombre);
+          setCiudad(data.lugar.ciudad);
+          Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: '📍 Lugar guardado', showConfirmButton: false, timer: 2000, background: '#09090b', color: '#fff' });
+        } else {
+          Swal.fire({ title: 'Error', text: data.error || 'No se pudo guardar.', icon: 'error', background: '#09090b', color: '#fff' });
+        }
+      } catch (err) {
+        if (err !== 'Sesión expirada') console.error(err);
+      }
+    }
+  };
 
   const manejarCreacion = async (e) => {
     e.preventDefault();
     
-    // ✨ EMPAQUETAMOS LOS NUEVOS DATOS
     const nuevoEvento = { 
       nombre, 
       descripcion, 
@@ -39,10 +138,11 @@ function CrearEvento({ alCrearEvento, clubActivo, clubes = [] }) {
       hora_fin: horaFin,
       lugar,
       ciudad,
-      club_id: esSuperAdmin ? parseInt(clubIdSeleccionado) : (usuarioGuardado.club_id || 1),
-      cupo_rol: cupoRol ? parseInt(cupoRol) : null,
-      cupo_juegos_mesa: cupoJuegos ? parseInt(cupoJuegos) : null,
-      cupo_escape_room: cupoEscape ? parseInt(cupoEscape) : null
+      lugar_id: lugarId ? parseInt(lugarId, 10) : null,
+      club_id: esSuperAdmin ? parseInt(clubIdSeleccionado, 10) : (usuarioGuardado.club_id || 1),
+      cupo_rol: cupoRol ? parseInt(cupoRol, 10) : null,
+      cupo_juegos_mesa: cupoJuegos ? parseInt(cupoJuegos, 10) : null,
+      cupo_escape_room: cupoEscape ? parseInt(cupoEscape, 10) : null
     };
 
     try {
@@ -68,8 +168,8 @@ function CrearEvento({ alCrearEvento, clubActivo, clubes = [] }) {
         // Limpiar el formulario
         setNombre(''); setDescripcion(''); setFecha(''); 
         setHoraInicio('16:00'); setHoraFin('20:00');
-        setLugar('Centro Cultural El Molino'); setCiudad('Santa Rosa');
         setCupoRol(''); setCupoJuegos(''); setCupoEscape('');
+        cargarLugares(clubIdSeleccionado);
         
         alCrearEvento(); 
 
@@ -183,36 +283,64 @@ function CrearEvento({ alCrearEvento, clubActivo, clubes = [] }) {
               </div>
             </div>
 
-            {/* ✨ NUEVOS CAMPOS: LUGAR Y CIUDAD */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div className="space-y-3">
-                <label className="text-[11px] font-black text-zinc-400 uppercase ml-1 tracking-widest flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
-                  Punto de Encuentro (Lugar)
+            {/* 📍 SELECTOR DE LUGARES GUARDADOS DE LA SEDE + ALTA RÁPIDA */}
+            <div className="space-y-4 bg-emerald-950/15 p-5 rounded-2xl border border-emerald-500/20">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <label className="text-[11px] font-black text-emerald-400 uppercase tracking-widest flex items-center gap-2">
+                  <span>📍</span> Lugares Frecuentes de la Sede
                 </label>
-                <input 
-                  type="text" 
-                  placeholder="Ej: Centro Cultural El Molino" 
-                  value={lugar} 
-                  onChange={e => setLugar(e.target.value)} 
-                  required 
-                  className="w-full bg-zinc-900/50 border border-zinc-800 rounded-2xl py-4 px-6 text-white placeholder:text-zinc-700 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 outline-none transition-all font-bold shadow-inner"
-                />
+                <button
+                  type="button"
+                  onClick={abrirModalNuevoLugar}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 font-black text-[10px] uppercase tracking-widest transition-all"
+                >
+                  + Agregar Nuevo Lugar
+                </button>
               </div>
 
-              <div className="space-y-3">
-                <label className="text-[11px] font-black text-zinc-400 uppercase ml-1 tracking-widest flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
-                  Ciudad o Reino
-                </label>
-                <input 
-                  type="text" 
-                  placeholder="Ej: Santa Rosa" 
-                  value={ciudad} 
-                  onChange={e => setCiudad(e.target.value)} 
-                  required 
-                  className="w-full bg-zinc-900/50 border border-zinc-800 rounded-2xl py-4 px-6 text-white placeholder:text-zinc-700 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 outline-none transition-all font-bold shadow-inner"
-                />
+              <select
+                value={lugarId}
+                onChange={e => manejarSeleccionLugar(e.target.value)}
+                className="w-full bg-zinc-900 border border-zinc-800 rounded-xl py-3 px-4 text-white font-bold outline-none focus:border-emerald-500 transition-all cursor-pointer text-sm"
+              >
+                {lugaresGuardados.map(l => (
+                  <option key={l.id} value={l.id}>
+                    📍 {l.nombre}{l.direccion ? ` (${l.direccion})` : ''} — {l.ciudad}
+                  </option>
+                ))}
+                <option value="">✏️ Otro lugar puntual (escribir manualmente)</option>
+              </select>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-zinc-400 uppercase ml-1 tracking-widest flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
+                    Punto de Encuentro (Lugar)
+                  </label>
+                  <input 
+                    type="text" 
+                    placeholder="Ej: Centro Cultural / Biblioteca / Club" 
+                    value={lugar} 
+                    onChange={e => { setLugar(e.target.value); setLugarId(''); }} 
+                    required 
+                    className="w-full bg-zinc-900/50 border border-zinc-800 rounded-2xl py-3.5 px-5 text-white placeholder:text-zinc-700 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 outline-none transition-all font-bold shadow-inner"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-zinc-400 uppercase ml-1 tracking-widest flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
+                    Ciudad o Localidad
+                  </label>
+                  <input 
+                    type="text" 
+                    placeholder="Ej: Santa Rosa" 
+                    value={ciudad} 
+                    onChange={e => setCiudad(e.target.value)} 
+                    required 
+                    className="w-full bg-zinc-900/50 border border-zinc-800 rounded-2xl py-3.5 px-5 text-white placeholder:text-zinc-700 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 outline-none transition-all font-bold shadow-inner"
+                  />
+                </div>
               </div>
             </div>
             

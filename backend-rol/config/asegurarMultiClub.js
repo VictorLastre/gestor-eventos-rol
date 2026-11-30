@@ -151,7 +151,44 @@ const asegurarMultiClub = async () => {
     console.warn('Nota sobre buzon_sugerencias.club_id:', err.message);
   }
 
-  // 5. 🚀 ÍNDICES COMPUESTOS DE ESCALABILIDAD (FASE 1)
+  // 5. Tabla 'lugares' (espacios físicos / venues por sede) + columna 'lugar_id' en eventos y talleres
+  try {
+    await promiseDb.query(`
+      CREATE TABLE IF NOT EXISTS lugares (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        club_id INT NOT NULL DEFAULT 1,
+        nombre VARCHAR(150) NOT NULL,
+        direccion VARCHAR(255) NULL,
+        ciudad VARCHAR(100) NOT NULL,
+        provincia VARCHAR(100) NULL,
+        maps_url VARCHAR(400) NULL,
+        notas VARCHAR(400) NULL,
+        activo TINYINT(1) DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_lugares_club (club_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
+
+    const [[countLugares]] = await promiseDb.query('SELECT COUNT(*) AS total FROM lugares');
+    if (countLugares && countLugares.total === 0) {
+      await promiseDb.query(
+        `INSERT INTO lugares (club_id, nombre, direccion, ciudad, provincia, notas, activo)
+         VALUES (1, 'Centro Cultural El Molino', 'Maipú 55', 'Santa Rosa', 'La Pampa', 'Sede habitual de las jornadas de Rol La Pampa.', 1)`
+      );
+    }
+
+    if (await tablaExiste('eventos') && !await columnaExiste('eventos', 'lugar_id')) {
+      await promiseDb.query('ALTER TABLE eventos ADD COLUMN lugar_id INT NULL AFTER ciudad, ADD INDEX idx_eventos_lugar (lugar_id)');
+    }
+    if (await tablaExiste('talleres') && !await columnaExiste('talleres', 'lugar_id')) {
+      await promiseDb.query('ALTER TABLE talleres ADD COLUMN lugar_id INT NULL AFTER lugar, ADD INDEX idx_talleres_lugar (lugar_id)');
+    }
+  } catch (err) {
+    console.warn('Nota sobre tabla lugares:', err.message);
+  }
+
+  // 6. 🚀 ÍNDICES COMPUESTOS DE ESCALABILIDAD (FASE 1)
   try {
     await asegurarIndice('eventos', 'idx_eventos_club_fecha', 'club_id, fecha');
     await asegurarIndice('partidas', 'idx_partidas_evento', 'evento_id');

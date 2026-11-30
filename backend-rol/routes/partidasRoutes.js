@@ -570,9 +570,22 @@ router.put('/:id/asistencia', verificarToken, async (req, res) => {
   }
 });
 
-// ✨ JUGADORES: Obtener lista de inscritos en una mesa
+// ✨ JUGADORES: Obtener lista de inscritos en una mesa (incluye detección de visitante de otra sede)
 router.get('/:id/jugadores', verificarToken, (req, res) => {
-  const sql = "SELECT u.id, u.nombre, u.nombre_completo, u.email, u.rol, i.estado, i.asistencia FROM usuarios u JOIN inscripciones i ON u.id = i.usuario_id WHERE i.partida_id = ? ORDER BY (i.estado = 'espera') ASC, i.id ASC";
+  const sql = `
+    SELECT u.id, u.nombre, u.nombre_completo, u.email, u.rol,
+           IFNULL(u.club_id, 1) AS club_id,
+           c.nombre AS club_nombre,
+           (IFNULL(u.club_id, 1) != IFNULL(e.club_id, 1)) AS es_visitante,
+           i.estado, i.asistencia
+    FROM usuarios u
+    JOIN inscripciones i ON u.id = i.usuario_id
+    JOIN partidas p ON i.partida_id = p.id
+    JOIN eventos e ON p.evento_id = e.id
+    LEFT JOIN clubes c ON IFNULL(u.club_id, 1) = c.id
+    WHERE i.partida_id = ?
+    ORDER BY (i.estado = 'espera') ASC, i.id ASC
+  `;
   db.query(sql, [req.params.id], (err, resultados) => {
     if (err) return res.status(500).json({ error: 'Error al consultar aventureros.' });
     res.json(resultados);

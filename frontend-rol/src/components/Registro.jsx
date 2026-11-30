@@ -9,7 +9,29 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
   const [fechaNacimiento, setFechaNacimiento] = useState('');
   const [password, setPassword] = useState('');
   const [mostrarPassword, setMostrarPassword] = useState(false);
-  const [clubId, setClubId] = useState(() => (clubActivo?.id && clubActivo.id !== 'todos' ? clubActivo.id : 1));
+
+  const clubesActivos = (clubes || []).filter(c => c.activo !== 0);
+  const provinciasDisponibles = [...new Set(clubesActivos.map(c => c.provincia || 'La Pampa'))].sort();
+
+  const [provinciaSeleccionada, setProvinciaSeleccionada] = useState(() => {
+    if (clubActivo?.provincia && clubActivo?.id !== 'todos') return clubActivo.provincia;
+    return provinciasDisponibles[0] || 'La Pampa';
+  });
+
+  const clubesDeProvincia = clubesActivos.filter(c => (c.provincia || 'La Pampa') === provinciaSeleccionada);
+
+  const [clubId, setClubId] = useState(() => {
+    if (clubActivo?.id && clubActivo.id !== 'todos') return clubActivo.id;
+    return clubesActivos[0]?.id || 1;
+  });
+
+  const manejarCambioProvincia = (nuevaProv) => {
+    setProvinciaSeleccionada(nuevaProv);
+    const sedesEnProv = clubesActivos.filter(c => (c.provincia || 'La Pampa') === nuevaProv);
+    if (sedesEnProv.length > 0) {
+      setClubId(sedesEnProv[0].id);
+    }
+  };
 
   const calcularEdad = (fecha) => {
     if (!fecha) return null;
@@ -237,6 +259,49 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
               required
             />
           </div>
+
+          {/* 🏛️ PROVINCIA Y SEDE BASE */}
+          {clubesActivos.length > 0 && (
+            <div className="space-y-3 bg-zinc-950/60 border border-emerald-500/20 rounded-2xl p-4">
+              <div className="flex items-center justify-between">
+                <label className="block text-[10px] font-black text-emerald-400 uppercase tracking-widest flex items-center gap-2">
+                  <span>🏛️</span> Tu Sede / Comunidad Base
+                </label>
+                <span className="text-[9px] text-zinc-500 font-bold">Podrás visitar otras sedes</span>
+              </div>
+
+              {provinciasDisponibles.length > 1 && (
+                <div className="space-y-1.5">
+                  <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest ml-1">Provincia</span>
+                  <select
+                    value={provinciaSeleccionada}
+                    onChange={(e) => manejarCambioProvincia(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl py-3 px-4 text-white font-bold text-xs md:text-sm outline-none focus:border-emerald-500 transition-all cursor-pointer"
+                  >
+                    {provinciasDisponibles.map(prov => (
+                      <option key={prov} value={prov}>{prov}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest ml-1">Sede / Ciudad</span>
+                <select
+                  value={clubId}
+                  onChange={(e) => setClubId(Number(e.target.value))}
+                  required
+                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl py-3 px-4 text-white font-bold text-xs md:text-sm outline-none focus:border-emerald-500 transition-all cursor-pointer"
+                >
+                  {(clubesDeProvincia.length > 0 ? clubesDeProvincia : clubesActivos).map(c => (
+                    <option key={c.id} value={c.id}>
+                      🏛️ {c.nombre}{c.ciudad ? ` — ${c.ciudad}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
 
           {/* EMAIL */}
           <div className="space-y-2">

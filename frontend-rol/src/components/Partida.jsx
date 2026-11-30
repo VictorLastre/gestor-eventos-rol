@@ -1394,7 +1394,16 @@ function Partida(props) {
                               title={esPendiente ? "Aventurero pendiente de confirmar su lugar" : (soyElMaster || soyAdmin ? `Nombre real: ${nombreRealJugador}` : "Ver Perfil")}
                             >
                               <span className="text-base">{iconoRol}</span> 
-                              {jugador.nombre} {esPendiente && <span className="text-[8px] bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded ml-1 animate-pulse">(Pendiente)</span>} 
+                              {jugador.nombre}
+                              {Boolean(jugador.es_visitante) && (
+                                <span
+                                  className="text-[8px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded ml-1"
+                                  title={`Visitante desde ${jugador.club_nombre || 'otra sede'}`}
+                                >
+                                  🧳 Visitante
+                                </span>
+                              )}
+                              {esPendiente && <span className="text-[8px] bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded ml-1 animate-pulse">(Pendiente)</span>} 
                               {jugador.reputacion_neta !== undefined && jugador.reputacion_neta !== 0 && !esPendiente && (<span className={`ml-1 px-1.5 py-0.5 rounded-md text-[8px] border ${jugador.reputacion_neta > 0 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50' : 'bg-red-500/20 text-red-400 border-red-500/50'}`}>{jugador.reputacion_neta > 0 ? '+' : ''}{jugador.reputacion_neta}</span>)}
                             </span>
 

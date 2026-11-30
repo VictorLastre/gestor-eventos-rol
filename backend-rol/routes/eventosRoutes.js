@@ -31,19 +31,21 @@ router.get('/', (req, res) => {
   db.query(sqlUpdate, [ahoraArg, ahoraArg], (err) => {
     if (err) console.error("Error actualizando el reloj del gremio:", err);
     
-    // ✨ FILTRADO POR CLUB Y METADATOS DE COMUNIDAD
+    // ✨ FILTRADO POR CLUB Y METADATOS DE COMUNIDAD + LUGAR
     let sqlSelect = `
       SELECT 
         e.id, IFNULL(e.club_id, 1) as club_id, e.nombre, e.descripcion, 
         DATE_FORMAT(e.fecha, '%Y-%m-%d') as fecha, 
-        e.hora_inicio, e.hora_fin, e.estado, e.lugar, e.ciudad,
+        e.hora_inicio, e.hora_fin, e.estado, e.lugar, e.ciudad, e.lugar_id,
         e.cupo_rol, e.cupo_juegos_mesa, e.cupo_escape_room,
         c.nombre as club_nombre, c.slug as club_slug, c.ciudad as club_ciudad, c.provincia as club_provincia,
+        l.direccion as lugar_direccion, l.maps_url as lugar_maps_url, l.notas as lugar_notas,
         (SELECT COUNT(*) FROM partidas WHERE evento_id = e.id AND etiqueta != 'Juegos de Mesa') as mesas_rol_actuales,
         (SELECT COUNT(*) FROM partidas WHERE evento_id = e.id AND etiqueta = 'Juegos de Mesa') as mesas_juegos_actuales,
         (SELECT COUNT(*) FROM escape_rooms WHERE evento_id = e.id) as salas_escape_actuales
       FROM eventos e
       LEFT JOIN clubes c ON e.club_id = c.id
+      LEFT JOIN lugares l ON e.lugar_id = l.id
     `;
 
     const params = [];
@@ -73,19 +75,27 @@ router.post('/', verificarToken, (req, res) => {
     fecha, 
     hora_inicio = '16:00', 
     hora_fin = '20:00',
-    lugar = 'Centro Cultural El Molino',
-    ciudad = 'Santa Rosa',
+    lugar = '',
+    ciudad = '',
+    lugar_id = null,
     cupo_rol = null,
     cupo_juegos_mesa = null,
     cupo_escape_room = null
   } = req.body;
   
+  // 🛡️ Aislamiento multi-sede: un admin local solo puede crear eventos en su propia sede
+  const idClub = req.usuario.rol === 'superadmin'
+    ? (parseInt(club_id, 10) || req.usuario.club_id || 1)
+    : (req.usuario.club_id || 1);
+
+  const lugarIdNum = lugar_id ? parseInt(lugar_id, 10) : null;
+
   // Limpiamos la fecha por si viene con barras / la pasamos a guiones -
   const fechaLimpia = fecha.replace(/\//g, '-');
 
-  const sqlInsert = 'INSERT INTO eventos (club_id, nombre, descripcion, fecha, hora_inicio, hora_fin, estado, lugar, ciudad, cupo_rol, cupo_juegos_mesa, cupo_escape_room) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+  const sqlInsert = 'INSERT INTO eventos (club_id, nombre, descripcion, fecha, hora_inicio, hora_fin, estado, lugar, ciudad, lugar_id, cupo_rol, cupo_juegos_mesa, cupo_escape_room) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
   
-  db.query(sqlInsert, [club_id || req.usuario.club_id || 1, nombre, descripcion, fechaLimpia, hora_inicio, hora_fin, 'Proximo', lugar, ciudad, cupo_rol || null, cupo_juegos_mesa || null, cupo_escape_room || null], (err) => {
+  db.query(sqlInsert, [idClub, nombre, descripcion, fechaLimpia, hora_inicio, hora_fin, 'Proximo', lugar, ciudad, Number.isInteger(lugarIdNum) ? lugarIdNum : null, cupo_rol || null, cupo_juegos_mesa || null, cupo_escape_room || null], (err) => {
     if (err) {
       console.error(err);
       return res.status(500).json({ error: 'Error al convocar el evento.' });

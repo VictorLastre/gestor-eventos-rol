@@ -148,48 +148,47 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
 
         {/* 🏛️ INDICADOR O SELECTOR DE COMUNIDAD */}
         <div className="flex items-center mx-1 sm:mx-2 min-w-0">
-          {esSuperAdmin ? (
-            /* Botón interactivo EXCLUSIVO para Superadmin */
-            <button
-              onClick={() => setMostrarSelectorClubes(true)}
-              className="flex items-center gap-1.5 sm:gap-2.5 bg-purple-950/40 hover:bg-purple-900/50 border border-purple-500/40 hover:border-purple-400 py-1.5 px-2.5 sm:px-3.5 rounded-xl sm:rounded-2xl transition-all shadow-md group cursor-pointer min-w-0"
-              title="Cambiar de Sede o Territorio (Exclusivo Superadmin)"
-            >
-              <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg sm:rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                <span className="text-xs sm:text-sm">{clubActivo?.id === 'todos' ? '🌐' : '🏛️'}</span>
-              </div>
-              <div className="flex flex-col text-left overflow-hidden min-w-0 max-w-[90px] xs:max-w-[130px] sm:max-w-[180px] md:max-w-[220px]">
-                <div className="flex items-center gap-1">
-                  <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-widest text-purple-300 leading-none truncate">
-                    {clubActivo?.id === 'todos' ? '🌐 Multiverso' : 'Sede Activa'}
-                  </span>
-                  <span className="text-[8px] text-amber-400 font-black leading-none" title="Superadmin">⚡</span>
+          {(() => {
+            const miSedeId = Number(usuario?.club_id || 1);
+            const visitandoOtraSede = !esSuperAdmin && clubActivo?.id && clubActivo.id !== 'todos' && Number(clubActivo.id) !== miSedeId;
+            return (
+              <button
+                onClick={() => setMostrarSelectorClubes(true)}
+                className={`flex items-center gap-1.5 sm:gap-2.5 py-1.5 px-2.5 sm:px-3.5 rounded-xl sm:rounded-2xl transition-all shadow-md group cursor-pointer min-w-0 border ${
+                  esSuperAdmin
+                    ? 'bg-purple-950/40 hover:bg-purple-900/50 border-purple-500/40 hover:border-purple-400'
+                    : visitandoOtraSede
+                      ? 'bg-amber-950/40 hover:bg-amber-900/50 border-amber-500/40 hover:border-amber-400'
+                      : 'bg-zinc-900/80 hover:bg-zinc-800/80 border-emerald-500/30 hover:border-emerald-400'
+                }`}
+                title={esSuperAdmin ? 'Cambiar de Sede o Territorio (Superadmin)' : 'Explorar o participar en jornadas de otra Sede (Modo Viajero)'}
+              >
+                <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg sm:rounded-xl border flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform ${
+                  esSuperAdmin
+                    ? 'bg-purple-500/20 border-purple-500/40'
+                    : visitandoOtraSede
+                      ? 'bg-amber-500/20 border-amber-500/40'
+                      : 'bg-emerald-500/10 border-emerald-500/30'
+                }`}>
+                  <span className="text-xs sm:text-sm">{clubActivo?.id === 'todos' ? '🌐' : visitandoOtraSede ? '🧳' : '🏛️'}</span>
                 </div>
-                <span className="text-[10px] sm:text-xs font-black text-white group-hover:text-purple-300 truncate leading-tight">
-                  {clubActivo ? clubActivo.nombre : 'Comunidad'}
-                </span>
-              </div>
-              <span className="text-[8px] sm:text-[9px] text-purple-400 group-hover:text-purple-200 shrink-0">▼</span>
-            </button>
-          ) : (
-            /* Insignia Fija NO interactiva para Aventureros, DMs y Admins de sede */
-            <div
-              className="flex items-center gap-1.5 sm:gap-2.5 bg-zinc-900/70 border border-zinc-800/80 py-1.5 px-2.5 sm:px-3.5 rounded-xl sm:rounded-2xl shadow-sm min-w-0 cursor-default"
-              title={`Tu sede asignada es: ${clubActivo?.nombre || 'Comunidad'}`}
-            >
-              <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg sm:rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
-                <span className="text-xs sm:text-sm">🏛️</span>
-              </div>
-              <div className="flex flex-col text-left overflow-hidden min-w-0 max-w-[90px] xs:max-w-[130px] sm:max-w-[180px] md:max-w-[220px]">
-                <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-widest text-emerald-500/80 leading-none truncate">
-                  Mi Sede
-                </span>
-                <span className="text-[10px] sm:text-xs font-black text-zinc-200 truncate leading-tight">
-                  {clubActivo ? clubActivo.nombre : 'Comunidad'}
-                </span>
-              </div>
-            </div>
-          )}
+                <div className="flex flex-col text-left overflow-hidden min-w-0 max-w-[90px] xs:max-w-[130px] sm:max-w-[180px] md:max-w-[220px]">
+                  <div className="flex items-center gap-1">
+                    <span className={`text-[7px] sm:text-[8px] font-black uppercase tracking-widest leading-none truncate ${
+                      esSuperAdmin ? 'text-purple-300' : visitandoOtraSede ? 'text-amber-300' : 'text-emerald-400'
+                    }`}>
+                      {clubActivo?.id === 'todos' ? '🌐 Multiverso' : visitandoOtraSede ? 'Visitando' : 'Mi Sede'}
+                    </span>
+                    {esSuperAdmin && <span className="text-[8px] text-amber-400 font-black leading-none" title="Superadmin">⚡</span>}
+                  </div>
+                  <span className="text-[10px] sm:text-xs font-black text-white truncate leading-tight">
+                    {clubActivo ? clubActivo.nombre : 'Comunidad'}
+                  </span>
+                </div>
+                <span className={`text-[8px] sm:text-[9px] shrink-0 ${esSuperAdmin ? 'text-purple-400' : visitandoOtraSede ? 'text-amber-400' : 'text-emerald-400'}`}>▼</span>
+              </button>
+            );
+          })()}
         </div>
         
         {/* ACCIONES DE USUARIO: Campana, Perfil, Salir (Orden 2 en móvil, Orden 3 en escritorio) */}
@@ -313,7 +312,7 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
               >
                 <span className="text-base md:text-lg">🏆</span> Salón de la Fama
               </button>
-            {esAdmin && (
+            {(esSuperAdmin || (esAdmin && (!clubActivo?.id || Number(clubActivo.id) === Number(usuario?.club_id || 1)))) && (
               <>
                 {!esAppInstalada() && (!clubActivo || clubActivo.id === 1) && (
                   <button 
@@ -426,6 +425,7 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
               {/* Lista de Clubes Registrados */}
               {clubes.filter(c => c.activo !== 0).map(c => {
                 const esActivo = clubActivo?.id === c.id;
+                const esMiSedeBase = Number(usuario?.club_id || 1) === Number(c.id);
                 return (
                   <div
                     key={c.id}
@@ -436,7 +436,7 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
                         toast: true,
                         position: 'top-end',
                         icon: 'success',
-                        title: `🏛️ Sede activa: ${c.nombre}`,
+                        title: esMiSedeBase || esSuperAdmin ? `🏛️ Sede activa: ${c.nombre}` : `🧳 Modo Viajero: ${c.nombre}`,
                         showConfirmButton: false,
                         timer: 2000,
                         background: '#09090b',
@@ -458,9 +458,16 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
                         )}
                       </div>
                       <div className="min-w-0">
-                        <h4 className={`text-xs sm:text-sm font-black uppercase italic truncate ${esActivo ? 'text-emerald-400' : 'text-white group-hover:text-emerald-400 transition-colors'}`}>
-                          {c.nombre}
-                        </h4>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className={`text-xs sm:text-sm font-black uppercase italic truncate ${esActivo ? 'text-emerald-400' : 'text-white group-hover:text-emerald-400 transition-colors'}`}>
+                            {c.nombre}
+                          </h4>
+                          {esMiSedeBase && (
+                            <span className="text-[8px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                              🏠 Mi Sede
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[10px] text-zinc-400 font-bold flex items-center gap-1 mt-0.5">
                           <span>📍</span> {c.ciudad ? `${c.ciudad}, ${c.provincia || 'Argentina'}` : (c.provincia || 'Sede Regional')}
                         </p>
