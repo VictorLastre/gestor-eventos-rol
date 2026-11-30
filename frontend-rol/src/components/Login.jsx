@@ -49,11 +49,58 @@ function Login(props) {
         
       } else {
         let mensajeError = 'Credenciales inválidas.';
+        let dataError = {};
         try {
-          const dataError = await respuesta.json();
+          dataError = await respuesta.json();
           mensajeError = dataError.error || mensajeError;
         } catch (e) {
           mensajeError = 'Los sellos mágicos están bloqueados.';
+        }
+
+        // 📧 Si falta verificar el correo, ofrecemos ingresar el código de 6 dígitos en el acto
+        if (respuesta.status === 403 && dataError.requiere_verificacion) {
+          const emailTarget = dataError.email || email;
+          const resModal = await Swal.fire({
+            title: '📧 Verificá tu Correo',
+            html: `<p class="text-sm text-zinc-300 mb-3">Ingresá el código de 6 dígitos que enviamos a <b class="text-emerald-400">${emailTarget}</b>.</p>`,
+            input: 'text',
+            inputPlaceholder: '000000',
+            inputAttributes: { maxlength: 6, inputmode: 'numeric', style: 'text-align:center;letter-spacing:0.4em;font-family:monospace;font-size:1.4rem;' },
+            showCancelButton: true,
+            showDenyButton: true,
+            confirmButtonText: '✅ Verificar',
+            denyButtonText: '🔄 Reenviar código',
+            cancelButtonText: 'Cerrar',
+            background: '#09090b',
+            color: '#fff',
+            confirmButtonColor: '#10b981',
+            denyButtonColor: '#f59e0b'
+          });
+
+          if (resModal.isDenied) {
+            await fetch('/api/reenviar-verificacion', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: emailTarget })
+            });
+            Swal.fire({ title: '📧 Código reenviado', text: 'Revisá tu bandeja de entrada o spam.', icon: 'info', background: '#09090b', color: '#fff' });
+          } else if (resModal.isConfirmed && resModal.value) {
+            const resVer = await fetch('/api/verificar-email', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: emailTarget, codigo: String(resModal.value).trim() })
+            });
+            const dataVer = await resVer.json();
+            Swal.fire({
+              title: resVer.ok ? '✅ ¡Cuenta Verificada!' : 'Código inválido',
+              text: dataVer.mensaje || dataVer.error,
+              icon: resVer.ok ? 'success' : 'warning',
+              background: '#09090b',
+              color: '#fff',
+              confirmButtonColor: '#10b981'
+            });
+          }
+          return;
         }
 
         Swal.fire({

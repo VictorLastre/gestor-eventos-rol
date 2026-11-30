@@ -134,6 +134,17 @@ const asegurarMultiClub = async () => {
 
       // Promover a Víctor / Sterbern a superadmin de forma garantizada
       await promiseDb.query("UPDATE usuarios SET rol = 'superadmin' WHERE email IN ('rockzila2011@gmail.com', 'admin@sterbern.com') OR nombre = 'Sterbern'");
+
+      // 📧 Columnas de verificación de correo (DEFAULT 1 para no bloquear a usuarios existentes)
+      if (!await columnaExiste('usuarios', 'email_verificado')) {
+        await promiseDb.query('ALTER TABLE usuarios ADD COLUMN email_verificado TINYINT(1) NOT NULL DEFAULT 1');
+      }
+      if (!await columnaExiste('usuarios', 'codigo_verificacion')) {
+        await promiseDb.query('ALTER TABLE usuarios ADD COLUMN codigo_verificacion VARCHAR(10) NULL');
+      }
+      if (!await columnaExiste('usuarios', 'codigo_verificacion_expira')) {
+        await promiseDb.query('ALTER TABLE usuarios ADD COLUMN codigo_verificacion_expira DATETIME NULL');
+      }
     }
   } catch (err) {
     console.warn('Nota sobre usuarios.rol / club_id:', err.message);

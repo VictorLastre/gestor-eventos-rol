@@ -10,26 +10,100 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
   const [password, setPassword] = useState('');
   const [mostrarPassword, setMostrarPassword] = useState(false);
 
+  // 📧 Estado para el paso de verificación de correo (código de 6 dígitos)
+  const [pasoVerificacion, setPasoVerificacion] = useState(false);
+  const [emailPendiente, setEmailPendiente] = useState('');
+  const [codigoVerificacion, setCodigoVerificacion] = useState('');
+  const [verificando, setVerificando] = useState(false);
+  const [reenviando, setReenviando] = useState(false);
+
+  // 🏛️ Selector progresivo: Provincia → Localidad / Ciudad (→ Sede si hay más de una)
   const clubesActivos = (clubes || []).filter(c => c.activo !== 0);
   const provinciasDisponibles = [...new Set(clubesActivos.map(c => c.provincia || 'La Pampa'))].sort();
 
-  const [provinciaSeleccionada, setProvinciaSeleccionada] = useState(() => {
-    if (clubActivo?.provincia && clubActivo?.id !== 'todos') return clubActivo.provincia;
-    return provinciasDisponibles[0] || 'La Pampa';
-  });
+  const [provinciaSeleccionada, setProvinciaSeleccionada] = useState('');
+  const [ciudadSeleccionada, setCiudadSeleccionada] = useState('');
+  const [clubId, setClubId] = useState(null);
 
-  const clubesDeProvincia = clubesActivos.filter(c => (c.provincia || 'La Pampa') === provinciaSeleccionada);
+  const ciudadesDeProvincia = provinciaSeleccionada
+    ? [...new Set(
+        clubesActivos
+          .filter(c => (c.provincia || 'La Pampa') === provinciaSeleccionada)
+          .map(c => c.ciudad || 'Sin especificar')
+      )].sort()
+    : [];
 
-  const [clubId, setClubId] = useState(() => {
-    if (clubActivo?.id && clubActivo.id !== 'todos') return clubActivo.id;
-    return clubesActivos[0]?.id || 1;
-  });
+  const clubesDeCiudad = provinciaSeleccionada && ciudadSeleccionada
+    ? clubesActivos.filter(
+        c => (c.provincia || 'La Pampa') === provinciaSeleccionada && (c.ciudad || 'Sin especificar') === ciudadSeleccionada
+      )
+    : [];
 
   const manejarCambioProvincia = (nuevaProv) => {
     setProvinciaSeleccionada(nuevaProv);
-    const sedesEnProv = clubesActivos.filter(c => (c.provincia || 'La Pampa') === nuevaProv);
-    if (sedesEnProv.length > 0) {
-      setClubId(sedesEnProv[0].id);
+    setCiudadSeleccionada('');
+    setClubId(null);
+  };
+
+  const manejarCambioCiudad = (nuevaCiudad) => {
+    setCiudadSeleccionada(nuevaCiudad);
+    const sedesEnCiudad = clubesActivos.filter(
+      c => (c.provincia || 'La Pampa') === provinciaSeleccionada && (c.ciudad || 'Sin especificar') === nuevaCiudad
+    );
+    setClubId(sedesEnCiudad.length > 0 ? sedesEnCiudad[0].id : null);
+  };
+
+  const manejarVerificarCodigo = async (e) => {
+    e.preventDefault();
+    if (!codigoVerificacion.trim()) return;
+    setVerificando(true);
+    try {
+      const res = await fetch('/api/verificar-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailPendiente, codigo: codigoVerificacion.trim() })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        Swal.fire({
+          title: '✅ ¡Cuenta Verificada!',
+          text: data.mensaje || 'Ya podés iniciar sesión en el gremio.',
+          icon: 'success',
+          background: '#09090b',
+          color: '#fff',
+          confirmButtonColor: '#10b981',
+          willClose: () => { if (irALogin) irALogin(); }
+        });
+      } else {
+        Swal.fire({ title: 'Código inválido', text: data.error || 'Revisá el código e intentá de nuevo.', icon: 'warning', background: '#09090b', color: '#fff' });
+      }
+    } catch {
+      Swal.fire({ title: 'Error de conexión', text: 'No se pudo verificar el código.', icon: 'error', background: '#09090b', color: '#fff' });
+    } finally {
+      setVerificando(false);
+    }
+  };
+
+  const manejarReenviarCodigo = async () => {
+    setReenviando(true);
+    try {
+      const res = await fetch('/api/reenviar-verificacion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailPendiente })
+      });
+      const data = await res.json();
+      Swal.fire({
+        title: res.ok ? '📧 Código reenviado' : 'Aviso',
+        text: data.mensaje || data.error,
+        icon: res.ok ? 'info' : 'warning',
+        background: '#09090b',
+        color: '#fff'
+      });
+    } catch {
+      Swal.fire({ title: 'Error', text: 'No pudimos reenviar el código.', icon: 'error', background: '#09090b', color: '#fff' });
+    } finally {
+      setReenviando(false);
     }
   };
 
@@ -67,6 +141,18 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
       Swal.fire({
         title: 'Fecha No Válida',
         text: 'Por favor ingresa una fecha de nacimiento válida (edad entre 6 y 110 años).',
+        icon: 'warning',
+        background: '#09090b',
+        color: '#fff',
+        confirmButtonColor: '#f59e0b'
+      });
+      return;
+    }
+
+    if (clubesActivos.length > 0 && !clubId) {
+      Swal.fire({
+        title: 'Ubicación Requerida',
+        text: 'Por favor seleccioná tu provincia y localidad para asignar tu sede base.',
         icon: 'warning',
         background: '#09090b',
         color: '#fff',
@@ -119,22 +205,35 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
       Swal.close();
 
       if (res.ok) {
-        Swal.fire({
-          title: '¡Aventurero Aceptado!',
-          text: 'Tu ficha ha sido creada. Prepárate para entrar a la taberna.',
-          icon: 'success',
-          background: '#09090b',
-          color: '#fff',
-          confirmButtonColor: '#10b981', 
-          timer: 2000, 
-          timerProgressBar: true,
-          customClass: {
-            popup: 'border border-emerald-500/30 rounded-[2rem] shadow-[0_0_30px_rgba(16,185,129,0.1)]'
-          },
-          willClose: () => {
-            if(irALogin) irALogin();
-          }
-        });
+        if (datos.requiere_verificacion) {
+          setEmailPendiente(datos.email || email);
+          setPasoVerificacion(true);
+          Swal.fire({
+            title: '📧 ¡Revisá tu Correo!',
+            text: datos.mensaje || 'Te enviamos un código de 6 dígitos para activar tu cuenta.',
+            icon: 'info',
+            background: '#09090b',
+            color: '#fff',
+            confirmButtonColor: '#10b981'
+          });
+        } else {
+          Swal.fire({
+            title: '¡Aventurero Aceptado!',
+            text: 'Tu ficha ha sido creada. Prepárate para entrar a la taberna.',
+            icon: 'success',
+            background: '#09090b',
+            color: '#fff',
+            confirmButtonColor: '#10b981', 
+            timer: 2000, 
+            timerProgressBar: true,
+            customClass: {
+              popup: 'border border-emerald-500/30 rounded-[2rem] shadow-[0_0_30px_rgba(16,185,129,0.1)]'
+            },
+            willClose: () => {
+              if(irALogin) irALogin();
+            }
+          });
+        }
         
         setNombre(''); setNombreCompleto(''); setEmail(''); setPassword('');
         
@@ -195,9 +294,50 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
         <div className="absolute -bottom-20 -right-20 w-40 h-40 bg-emerald-500/5 blur-[80px] rounded-full pointer-events-none"></div>
 
         <h2 className="text-xs md:text-sm font-black text-zinc-400 mb-8 md:mb-10 text-center uppercase tracking-[0.2em] md:tracking-[0.3em] border-b border-zinc-800 pb-4">
-            Forjar Nueva Identidad
+            {pasoVerificacion ? '📧 Verificar Correo Electrónico' : 'Forjar Nueva Identidad'}
         </h2>
-        
+
+        {pasoVerificacion ? (
+          <form onSubmit={manejarVerificarCodigo} className="space-y-6 relative z-10 text-center">
+            <p className="text-xs md:text-sm text-zinc-300 leading-relaxed">
+              Enviamos un código de 6 dígitos a <b className="text-emerald-400 break-all">{emailPendiente}</b>. Ingresalo abajo para activar tu cuenta.
+            </p>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              placeholder="000000"
+              value={codigoVerificacion}
+              onChange={(e) => setCodigoVerificacion(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              required
+              className="w-full bg-zinc-950 border border-emerald-500/40 rounded-2xl py-4 px-5 text-center text-2xl font-mono font-black tracking-[0.4em] text-emerald-400 placeholder-zinc-700 focus:outline-none focus:border-emerald-400"
+            />
+            <button
+              type="submit"
+              disabled={verificando || codigoVerificacion.length !== 6}
+              className="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-black text-xs uppercase tracking-[0.2em] transition-all"
+            >
+              {verificando ? 'Verificando...' : '✅ Activar Mi Cuenta'}
+            </button>
+            <div className="flex flex-col gap-3 pt-4 border-t border-zinc-800/60">
+              <button
+                type="button"
+                disabled={reenviando}
+                onClick={manejarReenviarCodigo}
+                className="text-[11px] font-bold text-amber-400 hover:text-amber-300 uppercase tracking-widest disabled:opacity-40"
+              >
+                {reenviando ? 'Reenviando...' : '🔄 No llegó el correo — Reenviar código'}
+              </button>
+              <button
+                type="button"
+                onClick={irALogin}
+                className="text-[10px] text-zinc-500 hover:text-emerald-400 font-bold uppercase tracking-widest"
+              >
+                Volver al inicio de sesión
+              </button>
+            </div>
+          </form>
+        ) : (
         <form onSubmit={manejarRegistro} className="space-y-6 md:space-y-8 relative z-10">
           
           {/* NICKNAME / NOMBRE DE HÉROE */}
@@ -260,46 +400,73 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
             />
           </div>
 
-          {/* 🏛️ PROVINCIA Y SEDE BASE */}
+          {/* 🏛️ SELECTOR PROGRESIVO: PROVINCIA → LOCALIDAD/CIUDAD (→ SEDE) */}
           {clubesActivos.length > 0 && (
             <div className="space-y-3 bg-zinc-950/60 border border-emerald-500/20 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <label className="block text-[10px] font-black text-emerald-400 uppercase tracking-widest flex items-center gap-2">
-                  <span>🏛️</span> Tu Sede / Comunidad Base
+                  <span>🏛️</span> Tu Ubicación / Sede Base
                 </label>
                 <span className="text-[9px] text-zinc-500 font-bold">Podrás visitar otras sedes</span>
               </div>
 
-              {provinciasDisponibles.length > 1 && (
-                <div className="space-y-1.5">
-                  <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest ml-1">Provincia</span>
+              {/* 1. PROVINCIA */}
+              <div className="space-y-1.5">
+                <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest ml-1">Provincia</span>
+                <select
+                  value={provinciaSeleccionada}
+                  onChange={(e) => manejarCambioProvincia(e.target.value)}
+                  required
+                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl py-3 px-4 text-white font-bold text-xs md:text-sm outline-none focus:border-emerald-500 transition-all cursor-pointer"
+                >
+                  <option value="">-- Seleccioná tu provincia --</option>
+                  {provinciasDisponibles.map(prov => (
+                    <option key={prov} value={prov}>{prov}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* 2. LOCALIDAD / CIUDAD (aparece al elegir provincia) */}
+              {provinciaSeleccionada && (
+                <div className="space-y-1.5 animate-in fade-in duration-300">
+                  <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest ml-1">Localidad / Ciudad</span>
                   <select
-                    value={provinciaSeleccionada}
-                    onChange={(e) => manejarCambioProvincia(e.target.value)}
+                    value={ciudadSeleccionada}
+                    onChange={(e) => manejarCambioCiudad(e.target.value)}
+                    required
                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl py-3 px-4 text-white font-bold text-xs md:text-sm outline-none focus:border-emerald-500 transition-all cursor-pointer"
                   >
-                    {provinciasDisponibles.map(prov => (
-                      <option key={prov} value={prov}>{prov}</option>
+                    <option value="">-- Seleccioná tu localidad --</option>
+                    {ciudadesDeProvincia.map(ciud => (
+                      <option key={ciud} value={ciud}>📍 {ciud}</option>
                     ))}
                   </select>
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest ml-1">Sede / Ciudad</span>
-                <select
-                  value={clubId}
-                  onChange={(e) => setClubId(Number(e.target.value))}
-                  required
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl py-3 px-4 text-white font-bold text-xs md:text-sm outline-none focus:border-emerald-500 transition-all cursor-pointer"
-                >
-                  {(clubesDeProvincia.length > 0 ? clubesDeProvincia : clubesActivos).map(c => (
-                    <option key={c.id} value={c.id}>
-                      🏛️ {c.nombre}{c.ciudad ? ` — ${c.ciudad}` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* 3. SEDE (si hay más de una en la misma localidad, select; si hay 1, badge informativo) */}
+              {ciudadSeleccionada && clubesDeCiudad.length > 1 && (
+                <div className="space-y-1.5 animate-in fade-in duration-300">
+                  <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest ml-1">Sede / Comunidad</span>
+                  <select
+                    value={clubId || ''}
+                    onChange={(e) => setClubId(Number(e.target.value))}
+                    required
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl py-3 px-4 text-white font-bold text-xs md:text-sm outline-none focus:border-emerald-500 transition-all cursor-pointer"
+                  >
+                    {clubesDeCiudad.map(c => (
+                      <option key={c.id} value={c.id}>🏛️ {c.nombre}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {ciudadSeleccionada && clubesDeCiudad.length === 1 && (
+                <div className="text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3.5 py-2.5 font-bold flex items-center gap-2 animate-in fade-in duration-300">
+                  <span>🏛️</span>
+                  <span className="truncate">Sede asignada: {clubesDeCiudad[0].nombre}</span>
+                </div>
+              )}
             </div>
           )}
 
@@ -366,6 +533,7 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
               </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

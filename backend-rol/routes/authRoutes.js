@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
@@ -7,6 +8,7 @@ const rateLimit = require('express-rate-limit');
 
 const { JWT_SECRET } = require('../config/jwt');
 const { esPasswordValida, MENSAJE_ERROR_PASSWORD } = require('../utils/validarPassword');
+const { estaEmailConfigurado, enviarCodigoVerificacion } = require('../utils/email');
 
 // 🛡️ Limitador de peticiones para mitigar ataques de fuerza bruta
 const authLimiter = rateLimit({
@@ -53,21 +55,146 @@ router.post('/registro', authLimiter, async (req, res) => {
 
   try {
     const hash = await bcrypt.hash(password, 10);
-    
-    // Añadimos nombre_completo y fecha_nacimiento a la consulta SQL
-    const sql = 'INSERT INTO usuarios (nombre, nombre_completo, email, password, rol, fecha_nacimiento, club_id) VALUES (?, ?, ?, ?, ?, ?, ?)';
-    
-    // ✨ EL PUENTE MÁGICO APLICADO AQUÍ: db.promise().query
-    await db.promise().query(sql, [nombre, nombre_completo, email, hash, 'jugador', fecha_nacimiento, club_id || 1]);
-    
-    res.status(201).json({ mensaje: '¡Aventurero registrado en el gremio!' });
+    const usarVerificacion = estaEmailConfigurado();
+    const codigo = usarVerificacion ? String(crypto.randomInt(100000, 1000000)) : null;
+    const expira = usarVerificacion ? new Date(Date.now() + 30 * 60 * 1000) : null;
+
+    const sql = `
+      INSERT INTO usuarios (nombre, nombre_completo, email, password, rol, fecha_nacimiento, club_id, email_verificado, codigo_verificacion, codigo_verificacion_expira)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+
+    const [insertRes] = await db.promise().query(sql, [
+      nombre,
+      nombre_completo,
+      email,
+      hash,
+      'jugador',
+      fecha_nacimiento,
+      club_id || 1,
+      usarVerificacion ? 0 : 1,
+      codigo,
+      expira
+    ]);
+
+    if (usarVerificacion) {
+      const envio = await enviarCodigoVerificacion({ to: email, nombre, codigo });
+      if (!envio.ok) {
+        // Fallback seguro (ej. si el DNS del dominio aún está propagando en Resend):
+        // no dejamos al usuario atrapado sin poder entrar
+        console.warn('⚠️ No se pudo enviar el correo de verificación; se auto-verifica la cuenta para evitar bloqueos:', envio.error);
+        await db.promise().query(
+          'UPDATE usuarios SET email_verificado = 1, codigo_verificacion = NULL, codigo_verificacion_expira = NULL WHERE id = ?',
+          [insertRes.insertId]
+        );
+        return res.status(201).json({
+          mensaje: '¡Aventurero registrado en el gremio!',
+          requiere_verificacion: false
+        });
+      }
+
+      return res.status(201).json({
+        mensaje: '¡Cuenta creada! Te enviamos un código de 6 dígitos a tu correo para activarla.',
+        requiere_verificacion: true,
+        email
+      });
+    }
+
+    res.status(201).json({ mensaje: '¡Aventurero registrado en el gremio!', requiere_verificacion: false });
   } catch (e) { 
     console.error('Error en la forja de identidad:', e);
-    // Si el error es por duplicado en MySQL (ER_DUP_ENTRY)
     if (e.code === 'ER_DUP_ENTRY') {
       return res.status(400).json({ error: 'El nombre de héroe o email ya están en uso.' });
     }
     res.status(500).json({ error: 'Error interno en la forja de identidad.' }); 
+  }
+});
+
+// 📧 VERIFICAR CUENTA CON CÓDIGO DE 6 DÍGITOS
+router.post('/verificar-email', authLimiter, async (req, res) => {
+  const { email, codigo } = req.body || {};
+  if (!email || !codigo) {
+    return res.status(400).json({ error: 'Debes ingresar tu correo y el código de 6 dígitos.' });
+  }
+
+  try {
+    const [rows] = await db.promise().query(
+      'SELECT id, email_verificado, codigo_verificacion, codigo_verificacion_expira FROM usuarios WHERE email = ? LIMIT 1',
+      [String(email).trim()]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ error: 'No se encontró una cuenta con ese correo.' });
+    }
+
+    const u = rows[0];
+    if (u.email_verificado === 1) {
+      return res.json({ mensaje: 'Tu cuenta ya estaba verificada. Ya puedes iniciar sesión.' });
+    }
+
+    if (!u.codigo_verificacion || String(u.codigo_verificacion).trim() !== String(codigo).trim()) {
+      return res.status(400).json({ error: 'El código ingresado es incorrecto.' });
+    }
+
+    if (u.codigo_verificacion_expira && new Date(u.codigo_verificacion_expira) < new Date()) {
+      return res.status(400).json({ error: 'El código venció. Solicita uno nuevo con el botón "Reenviar código".' });
+    }
+
+    await db.promise().query(
+      'UPDATE usuarios SET email_verificado = 1, codigo_verificacion = NULL, codigo_verificacion_expira = NULL WHERE id = ?',
+      [u.id]
+    );
+
+    res.json({ mensaje: '¡Correo verificado con éxito! Ya puedes ingresar a la taberna.' });
+  } catch (err) {
+    console.error('Error al verificar correo:', err);
+    res.status(500).json({ error: 'Error al verificar el código.' });
+  }
+});
+
+// 🔄 REENVIAR CÓDIGO DE VERIFICACIÓN
+router.post('/reenviar-verificacion', authLimiter, async (req, res) => {
+  const { email } = req.body || {};
+  if (!email || typeof email !== 'string') {
+    return res.status(400).json({ error: 'Correo requerido.' });
+  }
+
+  if (!estaEmailConfigurado()) {
+    return res.status(503).json({ error: 'El servicio de correos aún no está configurado en el servidor.' });
+  }
+
+  try {
+    const [rows] = await db.promise().query(
+      'SELECT id, nombre, email, email_verificado FROM usuarios WHERE email = ? LIMIT 1',
+      [email.trim()]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.json({ mensaje: 'Si el correo existe y está pendiente, enviamos un nuevo código.' });
+    }
+
+    const u = rows[0];
+    if (u.email_verificado === 1) {
+      return res.json({ mensaje: 'Esta cuenta ya está verificada. Puedes iniciar sesión directamente.' });
+    }
+
+    const nuevoCodigo = String(crypto.randomInt(100000, 1000000));
+    const nuevaExpiracion = new Date(Date.now() + 30 * 60 * 1000);
+
+    await db.promise().query(
+      'UPDATE usuarios SET codigo_verificacion = ?, codigo_verificacion_expira = ? WHERE id = ?',
+      [nuevoCodigo, nuevaExpiracion, u.id]
+    );
+
+    const envio = await enviarCodigoVerificacion({ to: u.email, nombre: u.nombre, codigo: nuevoCodigo });
+    if (!envio.ok) {
+      return res.status(502).json({ error: 'No pudimos enviar el correo en este momento. Intenta en unos minutos.' });
+    }
+
+    res.json({ mensaje: 'Te enviamos un nuevo código de 6 dígitos a tu correo.' });
+  } catch (err) {
+    console.error('Error al reenviar verificación:', err);
+    res.status(500).json({ error: 'Error al reenviar el código.' });
   }
 });
 
@@ -97,6 +224,15 @@ router.post('/login', authLimiter, async (req, res) => {
     
     if (!valida) {
       return res.status(401).json({ error: 'Credenciales incorrectas' });
+    }
+
+    // 📧 Verificar si la cuenta requiere confirmación de correo
+    if (usuario.email_verificado === 0) {
+      return res.status(403).json({
+        error: 'Tu correo aún no fue verificado. Ingresa el código de 6 dígitos que enviamos a tu email.',
+        requiere_verificacion: true,
+        email: usuario.email
+      });
     }
 
     // 👑 Garantizar rol superadmin para cuenta Fundador
