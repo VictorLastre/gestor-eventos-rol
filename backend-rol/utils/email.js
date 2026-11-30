@@ -70,8 +70,40 @@ const enviarCodigoVerificacion = async ({ to, nombre, codigo }) => {
   });
 };
 
+const enviarCodigoRecuperacion = async ({ to, nombre, codigo }) => {
+  const nombreSeguro = String(nombre || 'Aventurero').replace(/[<>]/g, '');
+  const html = `
+    <div style="background:#09090b;color:#f4f4f5;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:32px 16px;">
+      <div style="max-width:480px;margin:0 auto;background:#18181b;border:1px solid #27272a;border-radius:20px;padding:32px;text-align:center;">
+        <div style="font-size:36px;margin-bottom:8px;">🔑</div>
+        <h1 style="margin:0;font-size:22px;font-weight:900;color:#ffffff;letter-spacing:-0.02em;text-transform:uppercase;">
+          Restablecer Contraseña
+        </h1>
+        <p style="color:#a1a1aa;font-size:14px;line-height:1.6;margin:16px 0 24px;">
+          Hola <strong style="color:#f59e0b;">${nombreSeguro}</strong>, recibimos un pedido para restablecer tu contraseña en <strong>rollapampa.org</strong>. Ingresá este código de 6 dígitos en la web:
+        </p>
+        <div style="background:#09090b;border:1px solid #f59e0b;border-radius:16px;padding:18px 24px;margin:0 auto 24px;display:inline-block;">
+          <span style="font-family:monospace;font-size:32px;font-weight:900;letter-spacing:0.3em;color:#fbbf24;">
+            ${codigo}
+          </span>
+        </div>
+        <p style="color:#71717a;font-size:12px;margin:0;">
+          Este código vence en 30 minutos. Si no pediste este cambio, ignorá este correo y tu contraseña seguirá intacta.
+        </p>
+      </div>
+    </div>
+  `;
+
+  return enviarEmail({
+    to,
+    subject: `🔑 Código para recuperar tu contraseña en Rol La Pampa: ${codigo}`,
+    html
+  });
+};
+
 module.exports = {
   estaEmailConfigurado,
   enviarEmail,
-  enviarCodigoVerificacion
+  enviarCodigoVerificacion,
+  enviarCodigoRecuperacion
 };

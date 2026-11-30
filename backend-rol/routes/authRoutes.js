@@ -8,7 +8,7 @@ const rateLimit = require('express-rate-limit');
 
 const { JWT_SECRET } = require('../config/jwt');
 const { esPasswordValida, MENSAJE_ERROR_PASSWORD } = require('../utils/validarPassword');
-const { estaEmailConfigurado, enviarCodigoVerificacion } = require('../utils/email');
+const { estaEmailConfigurado, enviarCodigoVerificacion, enviarCodigoRecuperacion } = require('../utils/email');
 
 // 🛡️ Limitador de peticiones para mitigar ataques de fuerza bruta
 const authLimiter = rateLimit({
@@ -195,6 +195,95 @@ router.post('/reenviar-verificacion', authLimiter, async (req, res) => {
   } catch (err) {
     console.error('Error al reenviar verificación:', err);
     res.status(500).json({ error: 'Error al reenviar el código.' });
+  }
+});
+
+// 🔑 OLVIDÉ MI CONTRASEÑA: Envía un código de 6 dígitos al correo (válido 30 min)
+router.post('/olvide-password', authLimiter, async (req, res) => {
+  const { email } = req.body || {};
+  if (!email || typeof email !== 'string' || !email.trim()) {
+    return res.status(400).json({ error: 'Debes ingresar tu correo electrónico.' });
+  }
+
+  if (!estaEmailConfigurado()) {
+    return res.status(503).json({ error: 'El envío de correos aún no está configurado. Contacta a un Administrador.' });
+  }
+
+  const respuestaGenerica = {
+    mensaje: 'Si existe una cuenta asociada a ese correo, te enviamos un código de 6 dígitos para restablecer tu contraseña.'
+  };
+
+  try {
+    const [rows] = await db.promise().query(
+      'SELECT id, nombre, email FROM usuarios WHERE email = ? LIMIT 1',
+      [email.trim()]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.json(respuestaGenerica);
+    }
+
+    const u = rows[0];
+    const codigo = String(crypto.randomInt(100000, 1000000));
+    const expira = new Date(Date.now() + 30 * 60 * 1000);
+
+    await db.promise().query(
+      'UPDATE usuarios SET reset_password_token = ?, reset_password_expires = ? WHERE id = ?',
+      [codigo, expira, u.id]
+    );
+
+    const envio = await enviarCodigoRecuperacion({ to: u.email, nombre: u.nombre, codigo });
+    if (!envio.ok) {
+      return res.status(502).json({ error: 'No pudimos enviar el correo en este momento. Intenta en unos minutos.' });
+    }
+
+    res.json(respuestaGenerica);
+  } catch (err) {
+    console.error('Error en /olvide-password:', err);
+    res.status(500).json({ error: 'Error al procesar la recuperación de contraseña.' });
+  }
+});
+
+// 🔐 RESTABLECER CONTRASEÑA CON CÓDIGO DE 6 DÍGITOS
+router.post('/reset-password', authLimiter, async (req, res) => {
+  const { email, codigo, newPassword } = req.body || {};
+  if (!email || !codigo || !newPassword) {
+    return res.status(400).json({ error: 'Debes completar correo, código y nueva contraseña.' });
+  }
+
+  if (!esPasswordValida(newPassword)) {
+    return res.status(400).json({ error: MENSAJE_ERROR_PASSWORD });
+  }
+
+  try {
+    const [rows] = await db.promise().query(
+      'SELECT id, reset_password_token, reset_password_expires FROM usuarios WHERE email = ? LIMIT 1',
+      [String(email).trim()]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.status(400).json({ error: 'El código es inválido o ha expirado.' });
+    }
+
+    const u = rows[0];
+    if (!u.reset_password_token || String(u.reset_password_token).trim() !== String(codigo).trim()) {
+      return res.status(400).json({ error: 'El código ingresado es incorrecto.' });
+    }
+
+    if (u.reset_password_expires && new Date(u.reset_password_expires) < new Date()) {
+      return res.status(400).json({ error: 'El código venció. Solicita uno nuevo.' });
+    }
+
+    const hash = await bcrypt.hash(newPassword, 10);
+    await db.promise().query(
+      'UPDATE usuarios SET password = ?, reset_password_token = NULL, reset_password_expires = NULL, email_verificado = 1 WHERE id = ?',
+      [hash, u.id]
+    );
+
+    res.json({ mensaje: '¡Contraseña restablecida con éxito! Ya podés iniciar sesión.' });
+  } catch (err) {
+    console.error('Error en /reset-password:', err);
+    res.status(500).json({ error: 'Error al restablecer la contraseña.' });
   }
 });
 

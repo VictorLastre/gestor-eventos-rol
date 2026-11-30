@@ -127,6 +127,95 @@ function Login(props) {
     }
   };
 
+  const manejarOlvidePassword = async () => {
+    // Paso 1: Pedir email
+    const { value: emailRecuperar } = await Swal.fire({
+      title: '🔑 Recuperar Contraseña',
+      html: '<p class="text-sm text-zinc-300 mb-3">Ingresá el correo con el que te registraste y te enviaremos un código de 6 dígitos.</p>',
+      input: 'email',
+      inputValue: email || '',
+      inputPlaceholder: 'aventurero@gremio.com',
+      showCancelButton: true,
+      confirmButtonText: 'Enviar Código',
+      cancelButtonText: 'Cancelar',
+      background: '#09090b',
+      color: '#fff',
+      confirmButtonColor: '#f59e0b',
+      customClass: { popup: 'border border-amber-500/30 rounded-[2rem]' }
+    });
+
+    if (!emailRecuperar) return;
+
+    try {
+      const resEnvio = await fetch('/api/olvide-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailRecuperar.trim() })
+      });
+      const dataEnvio = await resEnvio.json();
+      if (!resEnvio.ok) {
+        return Swal.fire({ title: 'No se pudo enviar', text: dataEnvio.error || 'Intentá de nuevo más tarde.', icon: 'error', background: '#09090b', color: '#fff' });
+      }
+
+      // Paso 2: Pedir código de 6 dígitos + nueva contraseña
+      const { value: formReset } = await Swal.fire({
+        title: '📧 Ingresá el Código',
+        html: `
+          <p class="text-xs text-zinc-400 mb-4">${dataEnvio.mensaje}</p>
+          <div class="flex flex-col gap-3 text-left">
+            <input id="swal-reset-code" maxlength="6" inputmode="numeric" placeholder="Código de 6 dígitos" class="swal2-input !m-0 !w-full !bg-zinc-900 !text-amber-400 !border-amber-500/40 !rounded-xl !text-center !font-mono !text-xl !tracking-[0.35em]" />
+            <input id="swal-reset-pass" type="password" placeholder="Nueva contraseña (mín. 8, mayúscula y número)" class="swal2-input !m-0 !w-full !bg-zinc-900 !text-white !border-zinc-700 !rounded-xl !text-sm" />
+            <input id="swal-reset-pass2" type="password" placeholder="Confirmar nueva contraseña" class="swal2-input !m-0 !w-full !bg-zinc-900 !text-white !border-zinc-700 !rounded-xl !text-sm" />
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: '✅ Guardar Contraseña',
+        cancelButtonText: 'Cancelar',
+        background: '#09090b',
+        color: '#fff',
+        confirmButtonColor: '#10b981',
+        customClass: { popup: 'border border-emerald-500/30 rounded-[2rem]' },
+        preConfirm: () => {
+          const codigo = document.getElementById('swal-reset-code').value.trim();
+          const p1 = document.getElementById('swal-reset-pass').value;
+          const p2 = document.getElementById('swal-reset-pass2').value;
+          if (!/^\d{6}$/.test(codigo)) {
+            Swal.showValidationMessage('Ingresá el código numérico de 6 dígitos.');
+            return false;
+          }
+          if (p1 !== p2) {
+            Swal.showValidationMessage('Las contraseñas no coinciden.');
+            return false;
+          }
+          if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z\d@$!%*?&._-]{8,}$/.test(p1)) {
+            Swal.showValidationMessage('Mínimo 8 caracteres, una mayúscula, una minúscula y un número.');
+            return false;
+          }
+          return { codigo, newPassword: p1 };
+        }
+      });
+
+      if (!formReset) return;
+
+      const resReset = await fetch('/api/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailRecuperar.trim(), codigo: formReset.codigo, newPassword: formReset.newPassword })
+      });
+      const dataReset = await resReset.json();
+      Swal.fire({
+        title: resReset.ok ? '✅ ¡Contraseña Actualizada!' : 'No se pudo restablecer',
+        text: dataReset.mensaje || dataReset.error,
+        icon: resReset.ok ? 'success' : 'error',
+        background: '#09090b',
+        color: '#fff',
+        confirmButtonColor: '#10b981'
+      });
+    } catch {
+      Swal.fire({ title: 'Error de conexión', text: 'No pudimos conectar con el servidor.', icon: 'error', background: '#09090b', color: '#fff' });
+    }
+  };
+
   return (
     <div className="w-full flex flex-col items-center justify-center py-2 animate-in fade-in zoom-in-95 duration-700">
       
@@ -210,13 +299,17 @@ function Login(props) {
           </button>
         </form>
 
-        {/* ✨ MENSAJE DE RECUPERACIÓN DE CONTRASEÑA */}
-        <div className="mt-8 md:mt-10 text-center relative z-10 border-t border-zinc-800/50 pt-6 md:pt-8">
-            <p className="text-[9px] md:text-[10px] text-zinc-500 font-black uppercase tracking-widest mb-2">
-                ¿Olvidaste las runas de tu contraseña?
-            </p>
-            <p className="text-xs md:text-sm text-zinc-400 italic">
-                Comunícate con un <span className="text-emerald-500 font-bold not-italic">Administrador</span> del gremio para restaurar tu acceso.
+        {/* 🔑 RECUPERACIÓN DE CONTRASEÑA POR CORREO */}
+        <div className="mt-8 md:mt-10 text-center relative z-10 border-t border-zinc-800/50 pt-6 md:pt-8 space-y-2">
+            <button
+              type="button"
+              onClick={manejarOlvidePassword}
+              className="text-xs md:text-sm font-black text-amber-400 hover:text-amber-300 uppercase tracking-widest transition-colors cursor-pointer"
+            >
+              🔑 ¿Olvidaste tu contraseña? Recuperar por correo
+            </button>
+            <p className="text-[11px] text-zinc-500">
+              También podés pedir ayuda a un <span className="text-emerald-500/80 font-bold">Administrador</span> del gremio.
             </p>
         </div>
       </div>
