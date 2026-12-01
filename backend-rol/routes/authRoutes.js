@@ -57,25 +57,18 @@ router.post('/registro', authLimiter, async (req, res) => {
     const hash = await bcrypt.hash(password, 10);
     const usarVerificacion = estaEmailConfigurado();
     const codigo = usarVerificacion ? String(crypto.randomInt(100000, 1000000)) : null;
-    const expira = usarVerificacion ? new Date(Date.now() + 30 * 60 * 1000) : null;
 
-    const sql = `
-      INSERT INTO usuarios (nombre, nombre_completo, email, password, rol, fecha_nacimiento, club_id, email_verificado, codigo_verificacion, codigo_verificacion_expira)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `;
+    const sql = usarVerificacion
+      ? `INSERT INTO usuarios (nombre, nombre_completo, email, password, rol, fecha_nacimiento, club_id, email_verificado, codigo_verificacion, codigo_verificacion_expira)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE))`
+      : `INSERT INTO usuarios (nombre, nombre_completo, email, password, rol, fecha_nacimiento, club_id, email_verificado, codigo_verificacion, codigo_verificacion_expira)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, NULL)`;
 
-    const [insertRes] = await db.promise().query(sql, [
-      nombre,
-      nombre_completo,
-      email,
-      hash,
-      'jugador',
-      fecha_nacimiento,
-      club_id || 1,
-      usarVerificacion ? 0 : 1,
-      codigo,
-      expira
-    ]);
+    const paramsInsert = usarVerificacion
+      ? [nombre, nombre_completo, email, hash, 'jugador', fecha_nacimiento, club_id || 1, codigo]
+      : [nombre, nombre_completo, email, hash, 'jugador', fecha_nacimiento, club_id || 1];
+
+    const [insertRes] = await db.promise().query(sql, paramsInsert);
 
     if (usarVerificacion) {
       const envio = await enviarCodigoVerificacion({ to: email, nombre, codigo });
@@ -119,7 +112,7 @@ router.post('/verificar-email', authLimiter, async (req, res) => {
 
   try {
     const [rows] = await db.promise().query(
-      'SELECT id, email_verificado, codigo_verificacion, codigo_verificacion_expira FROM usuarios WHERE email = ? LIMIT 1',
+      'SELECT id, email_verificado, codigo_verificacion, (codigo_verificacion_expira IS NOT NULL AND codigo_verificacion_expira < NOW()) AS expirado FROM usuarios WHERE email = ? LIMIT 1',
       [String(email).trim()]
     );
 
@@ -136,7 +129,7 @@ router.post('/verificar-email', authLimiter, async (req, res) => {
       return res.status(400).json({ error: 'El código ingresado es incorrecto.' });
     }
 
-    if (u.codigo_verificacion_expira && new Date(u.codigo_verificacion_expira) < new Date()) {
+    if (Boolean(u.expirado)) {
       return res.status(400).json({ error: 'El código venció. Solicita uno nuevo con el botón "Reenviar código".' });
     }
 
@@ -179,11 +172,10 @@ router.post('/reenviar-verificacion', authLimiter, async (req, res) => {
     }
 
     const nuevoCodigo = String(crypto.randomInt(100000, 1000000));
-    const nuevaExpiracion = new Date(Date.now() + 30 * 60 * 1000);
 
     await db.promise().query(
-      'UPDATE usuarios SET codigo_verificacion = ?, codigo_verificacion_expira = ? WHERE id = ?',
-      [nuevoCodigo, nuevaExpiracion, u.id]
+      'UPDATE usuarios SET codigo_verificacion = ?, codigo_verificacion_expira = DATE_ADD(NOW(), INTERVAL 30 MINUTE) WHERE id = ?',
+      [nuevoCodigo, u.id]
     );
 
     const envio = await enviarCodigoVerificacion({ to: u.email, nombre: u.nombre, codigo: nuevoCodigo });
@@ -225,11 +217,10 @@ router.post('/olvide-password', authLimiter, async (req, res) => {
 
     const u = rows[0];
     const codigo = String(crypto.randomInt(100000, 1000000));
-    const expira = new Date(Date.now() + 30 * 60 * 1000);
 
     await db.promise().query(
-      'UPDATE usuarios SET reset_password_token = ?, reset_password_expires = ? WHERE id = ?',
-      [codigo, expira, u.id]
+      'UPDATE usuarios SET reset_password_token = ?, reset_password_expires = DATE_ADD(NOW(), INTERVAL 30 MINUTE) WHERE id = ?',
+      [codigo, u.id]
     );
 
     const envio = await enviarCodigoRecuperacion({ to: u.email, nombre: u.nombre, codigo });
@@ -257,7 +248,7 @@ router.post('/reset-password', authLimiter, async (req, res) => {
 
   try {
     const [rows] = await db.promise().query(
-      'SELECT id, reset_password_token, reset_password_expires FROM usuarios WHERE email = ? LIMIT 1',
+      'SELECT id, reset_password_token, (reset_password_expires IS NOT NULL AND reset_password_expires < NOW()) AS expirado FROM usuarios WHERE email = ? LIMIT 1',
       [String(email).trim()]
     );
 
@@ -270,7 +261,7 @@ router.post('/reset-password', authLimiter, async (req, res) => {
       return res.status(400).json({ error: 'El código ingresado es incorrecto.' });
     }
 
-    if (u.reset_password_expires && new Date(u.reset_password_expires) < new Date()) {
+    if (Boolean(u.expirado)) {
       return res.status(400).json({ error: 'El código venció. Solicita uno nuevo.' });
     }
 
