@@ -144,6 +144,153 @@ router.get('/estadisticas', verificarToken, (req, res) => {
   });
 });
 
+// 📊 INFORME INSTITUCIONAL AVANZADO PARA EL ORÁCULO DE DATOS (KPIs, evolución, asistencia y demografía)
+router.get('/estadisticas-informe', verificarToken, async (req, res) => {
+  if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
+    return res.status(403).json({ error: 'Acceso denegado.' });
+  }
+
+  const clubId = resolverClubAdmin(req);
+  const filtrarClub = clubId && clubId !== 'todos';
+  const clubParam = filtrarClub ? [parseInt(clubId, 10)] : [];
+
+  try {
+    // 1. Métricas detalladas por jornada
+    const sqlEventos = `
+      SELECT
+        e.id,
+        e.nombre,
+        DATE_FORMAT(e.fecha, '%Y-%m-%d') AS fecha,
+        e.lugar,
+        e.ciudad,
+        e.estado,
+        COUNT(DISTINCT p.id) AS total_mesas,
+        COUNT(DISTINCT CASE WHEN p.etiqueta != 'Juegos de Mesa' THEN p.id END) AS mesas_rol,
+        COUNT(DISTINCT CASE WHEN p.etiqueta = 'Juegos de Mesa' THEN p.id END) AS mesas_juegos,
+        COUNT(DISTINCT p.dungeon_master_id) AS dms_activos,
+        IFNULL((SELECT SUM(p2.cupo) FROM partidas p2 WHERE p2.evento_id = e.id), 0) AS cupo_total,
+        COUNT(DISTINCT CASE WHEN i.estado != 'espera' OR i.estado IS NULL THEN i.id END) AS inscriptos_titulares,
+        COUNT(DISTINCT CASE WHEN i.estado = 'espera' THEN i.id END) AS inscriptos_espera,
+        COUNT(DISTINCT CASE WHEN i.asistencia = 'presente' THEN i.id END) AS asistentes_presentes,
+        COUNT(DISTINCT CASE WHEN i.asistencia = 'ausente' THEN i.id END) AS ausentes,
+        COUNT(DISTINCT i.usuario_id) AS jugadores_unicos
+      FROM eventos e
+      LEFT JOIN partidas p ON e.id = p.evento_id
+      LEFT JOIN inscripciones i ON p.id = i.partida_id
+      ${filtrarClub ? 'WHERE IFNULL(e.club_id, 1) = ?' : ''}
+      GROUP BY e.id
+      ORDER BY e.fecha DESC
+    `;
+    const [eventosRaw] = await db.promise().query(sqlEventos, clubParam);
+
+    const eventos = (eventosRaw || []).map((ev) => {
+      const cupo = Number(ev.cupo_total) || 0;
+      const titulares = Number(ev.inscriptos_titulares) || 0;
+      const presentes = Number(ev.asistentes_presentes) || 0;
+      const ausentes = Number(ev.ausentes) || 0;
+      const tomados = presentes + ausentes;
+      return {
+        ...ev,
+        total_mesas: Number(ev.total_mesas) || 0,
+        mesas_rol: Number(ev.mesas_rol) || 0,
+        mesas_juegos: Number(ev.mesas_juegos) || 0,
+        dms_activos: Number(ev.dms_activos) || 0,
+        cupo_total: cupo,
+        inscriptos_titulares: titulares,
+        inscriptos_espera: Number(ev.inscriptos_espera) || 0,
+        asistentes_presentes: presentes,
+        ausentes,
+        jugadores_unicos: Number(ev.jugadores_unicos) || 0,
+        ocupacion_pct: cupo > 0 ? Math.min(100, Math.round((titulares / cupo) * 100)) : 0,
+        asistencia_pct: tomados > 0 ? Math.round((presentes / tomados) * 100) : null
+      };
+    });
+
+    // 2. Personas únicas alcanzadas (jugadores + DMs en las jornadas de la sede)
+    const sqlPersonasUnicas = `
+      SELECT COUNT(DISTINCT uid) AS total FROM (
+        SELECT i.usuario_id AS uid
+        FROM inscripciones i
+        JOIN partidas p ON i.partida_id = p.id
+        JOIN eventos e ON p.evento_id = e.id
+        ${filtrarClub ? 'WHERE IFNULL(e.club_id, 1) = ?' : ''}
+        UNION
+        SELECT p.dungeon_master_id AS uid
+        FROM partidas p
+        JOIN eventos e ON p.evento_id = e.id
+        ${filtrarClub ? 'WHERE IFNULL(e.club_id, 1) = ?' : ''}
+      ) t
+    `;
+    const [[personasRow]] = await db.promise().query(
+      sqlPersonasUnicas,
+      filtrarClub ? [parseInt(clubId, 10), parseInt(clubId, 10)] : []
+    );
+
+    // 3. Demografía de comunidad registrada (total, DMs, menores/mayores)
+    const sqlComunidad = `
+      SELECT
+        COUNT(*) AS usuarios_registrados,
+        SUM(CASE WHEN rol IN ('dm', 'admin', 'superadmin') THEN 1 ELSE 0 END) AS total_dms,
+        SUM(CASE WHEN fecha_nacimiento IS NOT NULL AND TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) < 18 THEN 1 ELSE 0 END) AS menores_18,
+        SUM(CASE WHEN fecha_nacimiento IS NOT NULL AND TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) >= 18 THEN 1 ELSE 0 END) AS mayores_18
+      FROM usuarios
+      ${filtrarClub ? 'WHERE IFNULL(club_id, 1) = ?' : ''}
+    `;
+    const [[comunidadRow]] = await db.promise().query(sqlComunidad, clubParam);
+
+    // 4. Actividad de Talleres (si existe la tabla)
+    let talleresTotal = 0;
+    let inscriptosTalleres = 0;
+    try {
+      const sqlTalleres = `
+        SELECT
+          COUNT(DISTINCT t.id) AS total_talleres,
+          COUNT(ti.id) AS total_inscriptos
+        FROM talleres t
+        LEFT JOIN talleres_inscripciones ti ON t.id = ti.taller_id
+        ${filtrarClub ? 'WHERE IFNULL(t.club_id, 1) = ?' : ''}
+      `;
+      const [[talleresRow]] = await db.promise().query(sqlTalleres, clubParam);
+      talleresTotal = Number(talleresRow?.total_talleres) || 0;
+      inscriptosTalleres = Number(talleresRow?.total_inscriptos) || 0;
+    } catch {
+      // Tabla talleres opcional
+    }
+
+    const totalJornadas = eventos.length;
+    const totalMesas = eventos.reduce((acc, e) => acc + e.total_mesas, 0);
+    const totalInscripciones = eventos.reduce((acc, e) => acc + e.inscriptos_titulares, 0);
+    const totalCupo = eventos.reduce((acc, e) => acc + e.cupo_total, 0);
+    const totalPresentes = eventos.reduce((acc, e) => acc + e.asistentes_presentes, 0);
+    const totalAusentes = eventos.reduce((acc, e) => acc + e.ausentes, 0);
+
+    res.json({
+      resumen: {
+        total_jornadas: totalJornadas,
+        total_mesas: totalMesas,
+        total_inscripciones: totalInscripciones,
+        personas_unicas: Number(personasRow?.total) || 0,
+        usuarios_registrados: Number(comunidadRow?.usuarios_registrados) || 0,
+        total_dms: Number(comunidadRow?.total_dms) || 0,
+        menores_18: Number(comunidadRow?.menores_18) || 0,
+        mayores_18: Number(comunidadRow?.mayores_18) || 0,
+        promedio_mesas_jornada: totalJornadas > 0 ? Number((totalMesas / totalJornadas).toFixed(1)) : 0,
+        promedio_inscriptos_jornada: totalJornadas > 0 ? Number((totalInscripciones / totalJornadas).toFixed(1)) : 0,
+        ocupacion_promedio_pct: totalCupo > 0 ? Math.min(100, Math.round((totalInscripciones / totalCupo) * 100)) : 0,
+        tasa_asistencia_pct: (totalPresentes + totalAusentes) > 0
+          ? Math.round((totalPresentes / (totalPresentes + totalAusentes)) * 100)
+          : null,
+        talleres_total: talleresTotal,
+        inscriptos_talleres: inscriptosTalleres
+      },
+      eventos
+    });
+  } catch (err) {
+    console.error('Error generando informe estadístico:', err);
+    res.status(500).json({ error: 'Error al generar el informe del Oráculo.' });
+  }
+});
+
 // ✨ ACTUALIZAR FECHA DE NACIMIENTO DIRECTA
 router.put('/fecha-nacimiento', verificarToken, (req, res) => {
   const { fecha_nacimiento } = req.body;
