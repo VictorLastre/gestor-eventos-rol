@@ -4,6 +4,7 @@ const db = require('../config/db');
 const verificarToken = require('../middlewares/auth');
 const { emitirAClub } = require('../utils/socketNotifier');
 const { enviarMensajeAlCanal, enviarMensajeTelegram } = require('../utils/telegram');
+const { verificarRachaDM } = require('../utils/verificarRachaDM');
 
 // ✨ FUNCIÓN DEL ESCRIBA: REGISTRO EN LA BITÁCORA
 const registrarLog = (usuario, accion, descripcion) => {
@@ -121,7 +122,7 @@ router.post('/', verificarToken, (req, res) => {
       (SELECT COUNT(*) FROM escape_inscripciones ei JOIN escape_turnos et ON ei.escape_turno_id = et.id JOIN escape_rooms er ON et.escape_room_id = er.id WHERE er.evento_id = ? AND ei.usuario_id = ?) as es_escape
   `;
 
-  db.query(sqlValidarParticipacion, [evento_id, idUsuario, evento_id, idUsuario, evento_id, idUsuario], (err, participacion) => {
+  db.query(sqlValidarParticipacion, [evento_id, idUsuario, evento_id, idUsuario, evento_id, idUsuario], async (err, participacion) => {
     if (err) return res.status(500).json({ error: 'Error al consultar tus compromisos en el Gremio.' });
 
     const { es_creador, es_jugador, es_escape } = participacion[0];
@@ -130,6 +131,14 @@ router.post('/', verificarToken, (req, res) => {
       return res.status(400).json({ 
         error: 'No puedes organizar esta mesa porque ya tienes otro compromiso (como jugador, creador o en un Escape Room) en este evento.' 
       });
+    }
+
+    // 🛡️ CONTROL DE ROTACIÓN DE DMs: máximo 2 eventos seguidos dirigiendo Rol
+    if (etiqueta !== 'Juegos de Mesa') {
+      const racha = await verificarRachaDM(idUsuario, evento_id);
+      if (racha.bloqueado) {
+        return res.status(400).json({ error: racha.mensaje });
+      }
     }
 
     const sqlInsert = `

@@ -293,7 +293,22 @@ function CrearMesa({ idEvento, alCrearMesa }) {
         <div className={`absolute -inset-1 ${estiloActual.bg} rounded-[2.5rem] blur-2xl opacity-20 group-hover:opacity-40 transition duration-1000`}></div>
 
         <div className="relative bg-zinc-900/90 border border-zinc-800 p-6 md:p-10 rounded-[2.5rem] shadow-2xl overflow-hidden">
-          
+          {infoAula?.bloqueado_por_racha ? (
+            <div className="relative z-10 py-10 px-4 sm:px-8 text-center flex flex-col items-center gap-5 animate-in fade-in duration-500">
+              <div className="w-20 h-20 rounded-3xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-4xl shadow-[0_0_25px_rgba(245,158,11,0.2)]">
+                🧙‍♂️☕
+              </div>
+              <h4 className="text-xl sm:text-2xl font-black text-amber-400 uppercase tracking-tight">
+                ¡Turno de descanso, Master!
+              </h4>
+              <p className="text-sm sm:text-base text-zinc-200 max-w-xl leading-relaxed font-medium">
+                {infoAula.mensaje_racha || 'A dónde tan narrativo, viejo omnipresente. ¡Bancamos un montón tu servicio, aprovecha a disfrutar del evento y descansar! Démosle el espacio a los masters que no han tenido lugar, nos vemos el evento que viene'}
+              </p>
+              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 bg-zinc-950 border border-zinc-800 px-4 py-2 rounded-full">
+                Rotación de Narradores • Máximo 2 eventos seguidos
+              </span>
+            </div>
+          ) : (
           <form onSubmit={manejarCreacion} className="relative z-10 flex flex-col gap-6">
             
             <div className="space-y-2">
@@ -603,6 +618,7 @@ function CrearMesa({ idEvento, alCrearMesa }) {
             </button>
             
           </form>
+          )}
         </div>
       </div>
     </div>

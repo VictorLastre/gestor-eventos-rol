@@ -63,6 +63,7 @@ router.get('/', (req, res) => {
 });
 
 const { enviarMensajeAlCanal } = require('../utils/telegram');
+const { verificarRachaDM } = require('../utils/verificarRachaDM');
 
 // 2. Crear un nuevo evento (Solo Admins)
 router.post('/', verificarToken, (req, res) => {
@@ -224,7 +225,7 @@ router.post('/:id/partidas', verificarToken, (req, res) => {
     FROM eventos e WHERE e.id = ?
   `;
   
-  db.query(sqlCheck, [eventoId, eventoId, eventoId, usuarioId, eventoId, usuarioId, eventoId, usuarioId, eventoId], (err, resultados) => {
+  db.query(sqlCheck, [eventoId, eventoId, eventoId, usuarioId, eventoId, usuarioId, eventoId, usuarioId, eventoId], async (err, resultados) => {
     if (err) return res.status(500).json({ error: 'Error al consultar los registros del gremio.' });
     if (resultados.length === 0) return res.status(404).json({ error: 'El evento no existe.' });
     
@@ -246,6 +247,14 @@ router.post('/:id/partidas', verificarToken, (req, res) => {
       return res.status(400).json({ 
         error: 'No puedes organizar esta mesa porque ya tienes otro compromiso (como jugador, creador o en un Escape Room) en este evento.' 
       });
+    }
+
+    // 🛡️ CONTROL DE ROTACIÓN DE DMs: máximo 2 eventos seguidos dirigiendo Rol
+    if (etiqueta !== 'Juegos de Mesa') {
+      const racha = await verificarRachaDM(usuarioId, eventoId);
+      if (racha.bloqueado) {
+        return res.status(400).json({ error: racha.mensaje });
+      }
     }
 
     // ✨ VALIDACIÓN DE CUPOS DEL EVENTO ✨
@@ -311,6 +320,7 @@ router.post('/:id/partidas', verificarToken, (req, res) => {
 
       // ✨ ANUNCIO EN TELEGRAM (Canal)
       const { enviarMensajeAlCanal } = require('../utils/telegram');
+const { verificarRachaDM } = require('../utils/verificarRachaDM');
       
       // Función auxiliar para obtener el nombre del sistema
       const obtenerNombreSistema = () => {
@@ -432,6 +442,7 @@ router.post('/:id/convocatoria', verificarToken, (req, res) => {
     const horaFin = evento.hora_fin ? evento.hora_fin.substring(0, 5) : '20:30';
     
     const { enviarMensajeAlCanal } = require('../utils/telegram');
+const { verificarRachaDM } = require('../utils/verificarRachaDM');
     
     const mensajeTelegram = `⚔️ <b>Convocatoria de Narradores</b> ⚔️ – ${evento.nombre}\n\n` +
       `📍 ${evento.lugar}, ${evento.ciudad}\n` +
@@ -469,10 +480,15 @@ router.get('/:id/info-crear-mesa', verificarToken, (req, res) => {
       FROM eventos e WHERE e.id = ?
     `;
     
-    db.query(sql, [eventoId, usuarioId, eventoId], (err, resultados) => {
+    db.query(sql, [eventoId, usuarioId, eventoId], async (err, resultados) => {
       if (err) return res.status(500).json({ error: 'Error.' });
       if (resultados.length === 0) return res.status(404).json({ error: 'Evento no existe.' });
-      res.json(resultados[0]);
+      const racha = await verificarRachaDM(usuarioId, eventoId);
+      res.json({
+        ...resultados[0],
+        bloqueado_por_racha: racha.bloqueado,
+        mensaje_racha: racha.mensaje || null
+      });
     });
 });
 
