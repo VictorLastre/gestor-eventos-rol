@@ -145,6 +145,12 @@ const asegurarMultiClub = async () => {
       if (!await columnaExiste('usuarios', 'codigo_verificacion_expira')) {
         await promiseDb.query('ALTER TABLE usuarios ADD COLUMN codigo_verificacion_expira DATETIME NULL');
       }
+      if (!await columnaExiste('usuarios', 'provincia')) {
+        await promiseDb.query('ALTER TABLE usuarios ADD COLUMN provincia VARCHAR(100) NULL');
+      }
+      if (!await columnaExiste('usuarios', 'ciudad')) {
+        await promiseDb.query('ALTER TABLE usuarios ADD COLUMN ciudad VARCHAR(100) NULL');
+      }
     }
   } catch (err) {
     console.warn('Nota sobre usuarios.rol / club_id:', err.message);

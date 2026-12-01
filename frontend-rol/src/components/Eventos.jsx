@@ -1286,33 +1286,33 @@ function Eventos({ setVista, mesaActivaId, setMesaActivaId, clubActivo, setClubA
         </div>
         
         {eventosProximos.length > 0 ? (
-          <div ref={carruselEventosRef} className="flex gap-6 overflow-x-auto pb-12 scrollbar-hide snap-x" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+          <div ref={carruselEventosRef} className="flex gap-4 sm:gap-6 overflow-x-auto pb-12 scrollbar-hide snap-x" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
             {eventosProximos.map(e => (
               <div 
                 key={e.id} 
-                className="min-w-[85vw] sm:min-w-[400px] bg-zinc-900/60 p-8 rounded-[2.5rem] border border-zinc-800 cursor-pointer hover:bg-zinc-900 hover:border-zinc-700 transition-all duration-300 group flex flex-col snap-start relative overflow-hidden"
+                className={`${eventosProximos.length === 1 ? 'w-full' : 'w-[86vw] max-w-[360px]'} sm:w-[400px] sm:min-w-[400px] sm:max-w-[440px] shrink-0 bg-zinc-900/60 p-5 sm:p-8 rounded-[2rem] sm:rounded-[2.5rem] border border-zinc-800 cursor-pointer hover:bg-zinc-900 hover:border-zinc-700 transition-all duration-300 group flex flex-col snap-start relative overflow-hidden`}
                 onClick={() => entrarAlEvento(e)}
               >
                 {e.estado === 'En Curso' && (
                   <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-400 to-teal-500"></div>
                 )}
                 
-                <div className="flex justify-between items-start mb-6 gap-2">
-                  <div>
+                <div className="flex flex-col sm:flex-row sm:justify-between items-start mb-5 sm:mb-6 gap-3">
+                  <div className="min-w-0 w-full sm:w-auto">
                     {e.club_nombre && clubActivo?.id === 'todos' && (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 mb-2">
                         🏛️ {e.club_nombre} {e.club_ciudad ? `• ${e.club_ciudad}` : ''}
                       </span>
                     )}
-                    <p className="text-zinc-500 font-bold uppercase tracking-widest text-xs mb-2">
+                    <p className="text-zinc-500 font-bold uppercase tracking-widest text-[11px] sm:text-xs mb-1.5">
                       {formatearFechaManual(e.fecha)}
                     </p>
-                    <h3 className="text-3xl font-black text-white italic uppercase tracking-tighter group-hover:text-amber-400 transition-colors">
+                    <h3 className="text-2xl sm:text-3xl font-black text-white italic uppercase tracking-tighter group-hover:text-amber-400 transition-colors break-words leading-tight">
                       {e.nombre}
                     </h3>
                   </div>
-                  <div className="flex flex-col items-end gap-2 shrink-0">
-                    <span className={`px-4 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border shadow-inner ${
+                  <div className="flex flex-row flex-wrap sm:flex-col items-center sm:items-end gap-2 shrink-0">
+                    <span className={`px-3 sm:px-4 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border shadow-inner ${
                       e.estado === 'En Curso' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-amber-500/10 text-amber-500 border-amber-500/30'
                     }`}>
                       {e.estado}
@@ -1321,31 +1321,31 @@ function Eventos({ setVista, mesaActivaId, setMesaActivaId, clubActivo, setClubA
                   </div>
                 </div>
                 
-                <p className="text-zinc-400 text-sm italic line-clamp-2 mb-8 flex-1">
+                <p className="text-zinc-400 text-sm italic line-clamp-2 mb-6 sm:mb-8 flex-1 break-words">
                   {e.descripcion}
                 </p>
 
-                <div className="flex flex-col gap-2 mb-8">
+                <div className="flex flex-col gap-2.5 mb-6 sm:mb-8">
                   {e.lugar && (
-                    <div className="flex items-center gap-3 text-xs font-bold text-zinc-500 uppercase tracking-widest">
-                      <span className="w-6 h-6 rounded-full bg-zinc-800 flex items-center justify-center">📍</span>
-                      {e.lugar} {e.ciudad ? ` - ${e.ciudad}` : ''}
+                    <div className="flex items-start gap-2.5 text-[11px] sm:text-xs font-bold text-zinc-400 uppercase tracking-wider min-w-0">
+                      <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-800 flex items-center justify-center">📍</span>
+                      <span className="min-w-0 break-words leading-snug pt-0.5">{e.lugar} {e.ciudad ? ` - ${e.ciudad}` : ''}</span>
                     </div>
                   )}
                   {e.hora_inicio && (
-                    <div className="flex items-center gap-3 text-xs font-bold text-zinc-500 uppercase tracking-widest">
-                      <span className="w-6 h-6 rounded-full bg-zinc-800 flex items-center justify-center">⏰</span>
-                      {e.hora_inicio} a {e.hora_fin}
+                    <div className="flex items-center gap-2.5 text-[11px] sm:text-xs font-bold text-zinc-400 uppercase tracking-wider">
+                      <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-800 flex items-center justify-center">⏰</span>
+                      <span>{e.hora_inicio} a {e.hora_fin}</span>
                     </div>
                   )}
                 </div>
 
-                <div className="flex justify-between items-center pt-6 border-t border-zinc-800/50 mt-auto gap-2">
-                  <div className="flex gap-2">
+                <div className="flex flex-wrap justify-between items-center pt-5 sm:pt-6 border-t border-zinc-800/50 mt-auto gap-3">
+                  <div className="flex flex-wrap gap-1.5 sm:gap-2">
                     {esAdmin && (
                        <button 
                          onClick={(evt) => enviarConvocatoriaDMs(e, evt)}
-                         className="p-3 bg-zinc-950 text-emerald-500 rounded-xl hover:bg-emerald-500/10 hover:text-emerald-400 transition-colors border border-emerald-500/20 group/btn"
+                         className="p-2.5 sm:p-3 bg-zinc-950 text-emerald-500 rounded-xl hover:bg-emerald-500/10 hover:text-emerald-400 transition-colors border border-emerald-500/20 group/btn"
                          title="Enviar cuervos para buscar Masters"
                        >
                          <span className="group-hover/btn:scale-110 inline-block transition-transform">📣</span>
@@ -1356,22 +1356,22 @@ function Eventos({ setVista, mesaActivaId, setMesaActivaId, clubActivo, setClubA
                       <>
                         <button 
                           onClick={(evt) => abrirLogistica(e, evt)} 
-                          className="p-3 bg-zinc-950 text-amber-500 rounded-xl hover:bg-amber-500/10 hover:text-amber-400 transition-colors border border-amber-500/30 group/btn"
+                          className="p-2.5 sm:p-3 bg-zinc-950 text-amber-500 rounded-xl hover:bg-amber-500/10 hover:text-amber-400 transition-colors border border-amber-500/30 group/btn"
                           title="Ver logística, pedidos de DMs y exportar"
                         >
                           <span className="group-hover/btn:scale-110 inline-block transition-transform">📦</span>
                         </button>
-                        <button onClick={(evt) => abrirEdicion(e, evt)} className="p-3 bg-zinc-950 text-zinc-500 rounded-xl hover:text-white transition-colors border border-zinc-800">
+                        <button onClick={(evt) => abrirEdicion(e, evt)} className="p-2.5 sm:p-3 bg-zinc-950 text-zinc-500 rounded-xl hover:text-white transition-colors border border-zinc-800">
                           ✏️
                         </button>
-                        <button onClick={(evt) => borrarEvento(e.id, evt)} className="p-3 bg-zinc-950 text-zinc-500 rounded-xl hover:text-red-500 hover:bg-red-500/10 transition-colors border border-zinc-800">
+                        <button onClick={(evt) => borrarEvento(e.id, evt)} className="p-2.5 sm:p-3 bg-zinc-950 text-zinc-500 rounded-xl hover:text-red-500 hover:bg-red-500/10 transition-colors border border-zinc-800">
                           🗑️
                         </button>
                       </>
                     )}
                   </div>
                   
-                  <div className="text-amber-500 font-black uppercase tracking-widest text-xs flex items-center gap-2 group-hover:translate-x-2 transition-transform">
+                  <div className="text-amber-500 font-black uppercase tracking-widest text-xs flex items-center gap-1.5 ml-auto group-hover:translate-x-1 transition-transform shrink-0">
                     Entrar <span className="text-lg leading-none">→</span>
                   </div>
                 </div>

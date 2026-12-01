@@ -17,18 +17,18 @@ function PanelAdmin({ setVista, clubActivo, clubes }) {
     : ['eventos', 'talleres', 'usuarios', 'sanciones', 'notificaciones', 'stats'];
 
   return (
-    <div className="max-w-7xl mx-auto p-4 sm:p-6 md:p-12 animate-in fade-in slide-in-from-bottom-4 duration-700">
+    <div className="max-w-7xl mx-auto p-3 sm:p-6 md:p-12 pb-24 sm:pb-12 animate-in fade-in slide-in-from-bottom-4 duration-700">
       
       {/* 👑 ENCABEZADO DE LA MESA DE COMANDO */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 mb-8 md:mb-10">
-        <div className="w-16 h-16 shrink-0 bg-purple-500/10 text-purple-400 flex items-center justify-center rounded-2xl border border-purple-500/30 text-3xl shadow-[0_0_20px_rgba(168,85,247,0.2)]">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-6 mb-6 md:mb-10">
+        <div className="w-12 h-12 sm:w-16 sm:h-16 shrink-0 bg-purple-500/10 text-purple-400 flex items-center justify-center rounded-2xl border border-purple-500/30 text-2xl sm:text-3xl shadow-[0_0_20px_rgba(168,85,247,0.2)]">
           👑
         </div>
         <div className="min-w-0 flex-1"> {/* min-w-0 previene que textos largos rompan el flex */}
-          <h2 className="text-4xl md:text-5xl font-black text-white uppercase tracking-tighter leading-tight italic break-words">
+          <h2 className="text-2xl sm:text-4xl md:text-5xl font-black text-white uppercase tracking-tighter leading-tight italic break-words">
             Mesa de Comando
           </h2>
-          <p className="text-[10px] text-purple-500/70 font-black uppercase tracking-[0.4em] mt-2">
+          <p className="text-[9px] sm:text-[10px] text-purple-500/70 font-black uppercase tracking-[0.25em] sm:tracking-[0.4em] mt-1.5">
             Acceso Restringido - Alto Mando
           </p>
         </div>

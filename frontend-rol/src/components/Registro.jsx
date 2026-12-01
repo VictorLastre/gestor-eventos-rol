@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Swal from 'sweetalert2'; 
 import LogoSVG from '../assets/Logo.svg';
+import { PROVINCIAS_ARGENTINAS, LISTA_PROVINCIAS } from '../utils/provinciasArgentinas';
 
 function Registro({ irALogin, clubActivo, clubes = [] }) {
   const [nombre, setNombre] = useState('');
@@ -17,40 +18,63 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
   const [verificando, setVerificando] = useState(false);
   const [reenviando, setReenviando] = useState(false);
 
-  // 🏛️ Selector progresivo: Provincia → Localidad / Ciudad (→ Sede si hay más de una)
+  // 🏛️ Selector progresivo: TODAS las Provincias de Argentina → Localidades de la provincia (→ Sede Base)
   const clubesActivos = (clubes || []).filter(c => c.activo !== 0);
-  const provinciasDisponibles = [...new Set(clubesActivos.map(c => c.provincia || 'La Pampa'))].sort();
+  const provinciasDisponibles = [...new Set([
+    ...LISTA_PROVINCIAS,
+    ...clubesActivos.map(c => c.provincia).filter(Boolean)
+  ])].sort();
 
   const [provinciaSeleccionada, setProvinciaSeleccionada] = useState('');
   const [ciudadSeleccionada, setCiudadSeleccionada] = useState('');
-  const [clubId, setClubId] = useState(null);
+  const [ciudadManual, setCiudadManual] = useState('');
+  const [clubId, setClubId] = useState(clubesActivos[0]?.id || 1);
 
   const ciudadesDeProvincia = provinciaSeleccionada
-    ? [...new Set(
-        clubesActivos
-          .filter(c => (c.provincia || 'La Pampa') === provinciaSeleccionada)
-          .map(c => c.ciudad || 'Sin especificar')
-      )].sort()
+    ? [...new Set([
+        ...(PROVINCIAS_ARGENTINAS[provinciaSeleccionada] || []),
+        ...clubesActivos
+          .filter(c => (c.provincia || '').toLowerCase() === provinciaSeleccionada.toLowerCase())
+          .map(c => c.ciudad)
+          .filter(Boolean)
+      ])].sort()
     : [];
 
-  const clubesDeCiudad = provinciaSeleccionada && ciudadSeleccionada
+  const ciudadFinal = ciudadSeleccionada === '__otra__' ? ciudadManual.trim() : ciudadSeleccionada;
+
+  const clubesEnCiudad = provinciaSeleccionada && ciudadFinal
     ? clubesActivos.filter(
-        c => (c.provincia || 'La Pampa') === provinciaSeleccionada && (c.ciudad || 'Sin especificar') === ciudadSeleccionada
+        c => (c.provincia || '').toLowerCase() === provinciaSeleccionada.toLowerCase() &&
+             (c.ciudad || '').toLowerCase() === ciudadFinal.toLowerCase()
       )
+    : [];
+
+  const clubesEnProvincia = provinciaSeleccionada
+    ? clubesActivos.filter(c => (c.provincia || '').toLowerCase() === provinciaSeleccionada.toLowerCase())
     : [];
 
   const manejarCambioProvincia = (nuevaProv) => {
     setProvinciaSeleccionada(nuevaProv);
     setCiudadSeleccionada('');
-    setClubId(null);
+    setCiudadManual('');
+    const sedesProv = clubesActivos.filter(c => (c.provincia || '').toLowerCase() === nuevaProv.toLowerCase());
+    setClubId(sedesProv.length > 0 ? sedesProv[0].id : (clubesActivos[0]?.id || 1));
   };
 
   const manejarCambioCiudad = (nuevaCiudad) => {
     setCiudadSeleccionada(nuevaCiudad);
-    const sedesEnCiudad = clubesActivos.filter(
-      c => (c.provincia || 'La Pampa') === provinciaSeleccionada && (c.ciudad || 'Sin especificar') === nuevaCiudad
+    if (nuevaCiudad !== '__otra__') setCiudadManual('');
+    const sedesCiudad = clubesActivos.filter(
+      c => (c.provincia || '').toLowerCase() === provinciaSeleccionada.toLowerCase() &&
+           (c.ciudad || '').toLowerCase() === nuevaCiudad.toLowerCase()
     );
-    setClubId(sedesEnCiudad.length > 0 ? sedesEnCiudad[0].id : null);
+    if (sedesCiudad.length > 0) {
+      setClubId(sedesCiudad[0].id);
+    } else if (clubesEnProvincia.length > 0) {
+      setClubId(clubesEnProvincia[0].id);
+    } else {
+      setClubId(clubesActivos[0]?.id || 1);
+    }
   };
 
   const manejarVerificarCodigo = async (e) => {
@@ -149,10 +173,10 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
       return;
     }
 
-    if (clubesActivos.length > 0 && !clubId) {
+    if (!provinciaSeleccionada || !ciudadFinal) {
       Swal.fire({
         title: 'Ubicación Requerida',
-        text: 'Por favor seleccioná tu provincia y localidad para asignar tu sede base.',
+        text: 'Por favor seleccioná tu provincia y localidad.',
         icon: 'warning',
         background: '#09090b',
         color: '#fff',
@@ -198,7 +222,16 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // ✨ INCLUIMOS nombre_completo Y fecha_nacimiento EN EL ENVÍO
-        body: JSON.stringify({ nombre, nombre_completo: nombreCompleto, email, password, fecha_nacimiento: fechaNacimiento, club_id: clubId })
+        body: JSON.stringify({
+          nombre,
+          nombre_completo: nombreCompleto,
+          email,
+          password,
+          fecha_nacimiento: fechaNacimiento,
+          provincia: provinciaSeleccionada,
+          ciudad: ciudadFinal,
+          club_id: clubId || 1
+        })
       });
       
       const datos = await res.json();
@@ -426,7 +459,7 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
                 </select>
               </div>
 
-              {/* 2. LOCALIDAD / CIUDAD (aparece al elegir provincia) */}
+              {/* 2. LOCALIDAD / CIUDAD (todas las de la provincia seleccionada) */}
               {provinciaSeleccionada && (
                 <div className="space-y-1.5 animate-in fade-in duration-300">
                   <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest ml-1">Localidad / Ciudad</span>
@@ -440,12 +473,27 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
                     {ciudadesDeProvincia.map(ciud => (
                       <option key={ciud} value={ciud}>📍 {ciud}</option>
                     ))}
+                    <option value="__otra__">✏️ Otra localidad (escribir manualmente)</option>
                   </select>
                 </div>
               )}
 
-              {/* 3. SEDE (si hay más de una en la misma localidad, select; si hay 1, badge informativo) */}
-              {ciudadSeleccionada && clubesDeCiudad.length > 1 && (
+              {ciudadSeleccionada === '__otra__' && (
+                <div className="space-y-1.5 animate-in fade-in duration-300">
+                  <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest ml-1">Escribí tu localidad</span>
+                  <input
+                    type="text"
+                    value={ciudadManual}
+                    onChange={(e) => setCiudadManual(e.target.value)}
+                    placeholder="Ej: Toay, Eduardo Castex..."
+                    required
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl py-3 px-4 text-white font-bold text-xs md:text-sm outline-none focus:border-emerald-500"
+                  />
+                </div>
+              )}
+
+              {/* 3. SEDE ASOCIADA */}
+              {ciudadFinal && clubesEnCiudad.length > 1 && (
                 <div className="space-y-1.5 animate-in fade-in duration-300">
                   <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest ml-1">Sede / Comunidad</span>
                   <select
@@ -454,17 +502,36 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
                     required
                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl py-3 px-4 text-white font-bold text-xs md:text-sm outline-none focus:border-emerald-500 transition-all cursor-pointer"
                   >
-                    {clubesDeCiudad.map(c => (
+                    {clubesEnCiudad.map(c => (
                       <option key={c.id} value={c.id}>🏛️ {c.nombre}</option>
                     ))}
                   </select>
                 </div>
               )}
 
-              {ciudadSeleccionada && clubesDeCiudad.length === 1 && (
+              {ciudadFinal && clubesEnCiudad.length === 1 && (
                 <div className="text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3.5 py-2.5 font-bold flex items-center gap-2 animate-in fade-in duration-300">
                   <span>🏛️</span>
-                  <span className="truncate">Sede asignada: {clubesDeCiudad[0].nombre}</span>
+                  <span className="truncate">Sede local: {clubesEnCiudad[0].nombre}</span>
+                </div>
+              )}
+
+              {ciudadFinal && clubesEnCiudad.length === 0 && clubesActivos.length > 0 && (
+                <div className="space-y-1.5 animate-in fade-in duration-300">
+                  <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest ml-1">
+                    {clubesEnProvincia.length > 0 ? 'Sede Regional en tu Provincia' : 'Sede Base de Referencia'}
+                  </span>
+                  <select
+                    value={clubId || ''}
+                    onChange={(e) => setClubId(Number(e.target.value))}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl py-3 px-4 text-white font-bold text-xs md:text-sm outline-none focus:border-emerald-500 transition-all cursor-pointer"
+                  >
+                    {(clubesEnProvincia.length > 0 ? clubesEnProvincia : clubesActivos).map(c => (
+                      <option key={c.id} value={c.id}>
+                        🏛️ {c.nombre}{c.ciudad ? ` (${c.ciudad})` : ''}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
             </div>

@@ -870,7 +870,26 @@ function Partida(props) {
             <div className="min-w-0 flex-1 pr-1 sm:pr-2">
               <p className="text-[8px] sm:text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em] truncate">{esJuegoMesa ? 'Organizador' : 'Director de Juego'}</p>
               <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 min-w-0">
-                <p className="text-xs sm:text-sm text-zinc-200 font-bold truncate group-hover:text-emerald-400 transition-colors flex items-center gap-1">{props.dmNombre || props.dungeon_master_nombre || 'Desconocido'} {props.dm_reputacion_neta !== undefined && props.dm_reputacion_neta !== 0 && (<span className={`ml-1 px-1 py-0.5 rounded-md text-[8px] border ${props.dm_reputacion_neta > 0 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50' : 'bg-red-500/20 text-red-400 border-red-500/50'}`}>{props.dm_reputacion_neta > 0 ? '+' : ''}{props.dm_reputacion_neta}</span>)}</p>
+                {(() => {
+                  const valorBadge = esJuegoMesa ? props.dm_reputacion_neta : props.dm_honor_votos;
+                  return (
+                    <p className="text-xs sm:text-sm text-zinc-200 font-bold truncate group-hover:text-emerald-400 transition-colors flex items-center gap-1">
+                      {props.dmNombre || props.dungeon_master_nombre || 'Desconocido'}
+                      {valorBadge !== undefined && valorBadge !== 0 && (
+                        <span
+                          title={esJuegoMesa ? 'Reputación como jugador' : 'Honor DM'}
+                          className={`ml-1 px-1.5 py-0.5 rounded-md text-[8px] border ${
+                            valorBadge > 0
+                              ? (esJuegoMesa ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50' : 'bg-amber-500/20 text-amber-400 border-amber-500/50')
+                              : 'bg-red-500/20 text-red-400 border-red-500/50'
+                          }`}
+                        >
+                          {valorBadge > 0 ? '+' : ''}{valorBadge}{!esJuegoMesa ? ' 🔥' : ''}
+                        </span>
+                      )}
+                    </p>
+                  );
+                })()}
                 {!esJuegoMesa && props.dm_honor !== undefined && (
                   <span title={`Honor: ${props.dm_honor}`} className={`flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest ${obtenerRangoDM(props.dm_honor).colorClase}`}>
                     {obtenerRangoDM(props.dm_honor).icono} {obtenerRangoDM(props.dm_honor).nombre}
@@ -1280,7 +1299,21 @@ function Partida(props) {
                             title={soyAdmin && props.dm_nombre_completo ? `Nombre real: ${props.dm_nombre_completo}` : undefined}
                             onClick={() => { if (props.eventoEsPasado && (anotado || soyElMaster)) { setMostrarEvaluar(true); } else if (props.setVista) { props.setVista(`perfil:${props.dungeon_master_id}`, { partidaId: props.id }); setModalAbierto(false); } }}
                           >
-                            {props.dmNombre || props.dungeon_master_nombre} {props.dm_reputacion_neta !== undefined && props.dm_reputacion_neta !== 0 && (<span className={`px-2 py-0.5 rounded-lg text-[10px] border ${props.dm_reputacion_neta > 0 ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50' : 'bg-red-500/20 text-red-400 border-red-500/50'}`}>{props.dm_reputacion_neta > 0 ? '+' : ''}{props.dm_reputacion_neta}</span>)}
+                            {props.dmNombre || props.dungeon_master_nombre} {(() => {
+                              const valorBadge = esJuegoMesa ? props.dm_reputacion_neta : props.dm_honor_votos;
+                              return valorBadge !== undefined && valorBadge !== 0 && (
+                                <span
+                                  title={esJuegoMesa ? 'Reputación como jugador' : 'Honor DM'}
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] border ${
+                                    valorBadge > 0
+                                      ? (esJuegoMesa ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50' : 'bg-amber-500/20 text-amber-400 border-amber-500/50')
+                                      : 'bg-red-500/20 text-red-400 border-red-500/50'
+                                  }`}
+                                >
+                                  {valorBadge > 0 ? '+' : ''}{valorBadge}{!esJuegoMesa ? ' 🔥' : ''}
+                                </span>
+                              );
+                            })()}
                           </p>
                           {soyAdmin && props.dm_nombre_completo && (
                             <div className="absolute bottom-full left-0 mb-2 hidden group-hover/dm:flex flex-col items-center z-50 pointer-events-none drop-shadow-2xl">

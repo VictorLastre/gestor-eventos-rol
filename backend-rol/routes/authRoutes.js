@@ -21,7 +21,7 @@ const authLimiter = rateLimit({
 
 // ✨ REGISTRO: Actualizado para usar el puente mágico de Promesas
 router.post('/registro', authLimiter, async (req, res) => {
-  const { nombre, nombre_completo, email, password, fecha_nacimiento, club_id } = req.body;
+  const { nombre, nombre_completo, email, password, fecha_nacimiento, club_id, provincia, ciudad } = req.body;
 
   // Validación de fecha de nacimiento obligatoria para clasificar edad (+18 o menores)
   if (!fecha_nacimiento) {
@@ -59,14 +59,17 @@ router.post('/registro', authLimiter, async (req, res) => {
     const codigo = usarVerificacion ? String(crypto.randomInt(100000, 1000000)) : null;
 
     const sql = usarVerificacion
-      ? `INSERT INTO usuarios (nombre, nombre_completo, email, password, rol, fecha_nacimiento, club_id, email_verificado, codigo_verificacion, codigo_verificacion_expira)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE))`
-      : `INSERT INTO usuarios (nombre, nombre_completo, email, password, rol, fecha_nacimiento, club_id, email_verificado, codigo_verificacion, codigo_verificacion_expira)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, NULL)`;
+      ? `INSERT INTO usuarios (nombre, nombre_completo, email, password, rol, fecha_nacimiento, club_id, provincia, ciudad, email_verificado, codigo_verificacion, codigo_verificacion_expira)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE))`
+      : `INSERT INTO usuarios (nombre, nombre_completo, email, password, rol, fecha_nacimiento, club_id, provincia, ciudad, email_verificado, codigo_verificacion, codigo_verificacion_expira)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, NULL)`;
+
+    const provLimpia = provincia ? String(provincia).trim().slice(0, 100) : null;
+    const ciudLimpia = ciudad ? String(ciudad).trim().slice(0, 100) : null;
 
     const paramsInsert = usarVerificacion
-      ? [nombre, nombre_completo, email, hash, 'jugador', fecha_nacimiento, club_id || 1, codigo]
-      : [nombre, nombre_completo, email, hash, 'jugador', fecha_nacimiento, club_id || 1];
+      ? [nombre, nombre_completo, email, hash, 'jugador', fecha_nacimiento, club_id || 1, provLimpia, ciudLimpia, codigo]
+      : [nombre, nombre_completo, email, hash, 'jugador', fecha_nacimiento, club_id || 1, provLimpia, ciudLimpia];
 
     const [insertRes] = await db.promise().query(sql, paramsInsert);
 
