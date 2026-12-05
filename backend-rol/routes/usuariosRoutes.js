@@ -3,11 +3,9 @@ const router = express.Router();
 const db = require('../config/db');
 const verificarToken = require('../middlewares/auth');
 const bcrypt = require('bcrypt');
-const { enviarMensajeTelegram } = require('../utils/telegram');
 const { calcularLogrosUsuario } = require('../utils/calcularLogros'); 
-const { generarTokenVinculo } = require('../utils/telegramLink');
 const { esPasswordValida, MENSAJE_ERROR_PASSWORD } = require('../utils/validarPassword');
-const { enviarPushAdmins } = require('../utils/push');
+const { enviarPushAdmins, enviarPushAUsuarios } = require('../utils/push');
 
 // ✨ FUNCIÓN DEL ESCRIBA: REGISTRO EN LA BITÁCORA
 const registrarLog = (usuario, accion, descripcion) => {
@@ -16,12 +14,6 @@ const registrarLog = (usuario, accion, descripcion) => {
     if (err) console.error("❌ Error en bitácora:", err);
   });
 };
-
-// 🔗 ENLACE FIRMADO PARA VINCULAR TELEGRAM (evita que alguien vincule cuentas ajenas)
-router.get('/telegram-link', verificarToken, (req, res) => {
-  const bot = process.env.TELEGRAM_BOT_USERNAME || 'CuervosMensajeros_bot';
-  res.json({ url: `https://t.me/${bot}?start=${generarTokenVinculo(req.usuario.id)}` });
-});
 
 // 1. MIS CRÓNICAS
 router.get('/mis-cronicas', verificarToken, (req, res) => {
@@ -418,6 +410,62 @@ router.put('/perfil', verificarToken, async (req, res) => {
   }
 });
 
+// 🗑️ ELIMINAR MI PROPIA CUENTA (Requisito obligatorio de Google Play Store)
+router.delete('/mi-cuenta', verificarToken, async (req, res) => {
+  const idUsuario = req.usuario.id;
+  const { password } = req.body || {};
+
+  if (req.usuario.rol === 'superadmin') {
+    return res.status(403).json({ error: 'La cuenta de Superadministrador no puede eliminarse desde esta pantalla.' });
+  }
+
+  if (!password || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Debes confirmar tu contraseña actual para eliminar tu cuenta.' });
+  }
+
+  try {
+    const [rows] = await db.promise().query('SELECT id, nombre, email, password FROM usuarios WHERE id = ? LIMIT 1', [idUsuario]);
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ error: 'Usuario no encontrado.' });
+    }
+
+    const valida = await bcrypt.compare(password, rows[0].password);
+    if (!valida) {
+      return res.status(401).json({ error: 'Contraseña incorrecta.' });
+    }
+
+    await db.promise().query('DELETE FROM push_suscripciones WHERE usuario_id = ?', [idUsuario]).catch(() => {});
+    await db.promise().query('DELETE FROM notificaciones WHERE usuario_id = ?', [idUsuario]).catch(() => {});
+    await db.promise().query('DELETE FROM inscripciones WHERE usuario_id = ?', [idUsuario]).catch(() => {});
+    await db.promise().query('DELETE FROM talleres_inscripciones WHERE usuario_id = ?', [idUsuario]).catch(() => {});
+    await db.promise().query('DELETE FROM bloqueos_jugadores WHERE dm_id = ? OR jugador_id = ?', [idUsuario, idUsuario]).catch(() => {});
+
+    try {
+      await db.promise().query('DELETE FROM usuarios WHERE id = ?', [idUsuario]);
+    } catch {
+      const hashInvalido = await bcrypt.hash(`eliminado_${idUsuario}_${Date.now()}`, 10);
+      await db.promise().query(
+        `UPDATE usuarios
+         SET nombre = ?, nombre_completo = 'Cuenta Eliminada', email = ?, password = ?,
+             biografia = NULL, telegram_chat_id = NULL, fecha_nacimiento = NULL,
+             provincia = NULL, ciudad = NULL, avatar = 'guerrero', rol = 'jugador',
+             email_verificado = 0, reset_password_token = NULL, codigo_verificacion = NULL
+         WHERE id = ?`,
+        [`usuario_eliminado_${idUsuario}`, `eliminado_${idUsuario}_${Date.now()}@eliminado.local`, hashInvalido, idUsuario]
+      );
+    }
+
+    registrarLog({ id: 0, nombre: 'SISTEMA' }, 'ELIMINAR_CUENTA', `El usuario #${idUsuario} (${rows[0].nombre}) eliminó su propia cuenta.`);
+    const io = req.app.get('io');
+    if (io) io.emit('actualizacion-usuarios');
+
+    res.json({ mensaje: 'Tu cuenta y datos personales han sido eliminados permanentemente.' });
+  } catch (err) {
+    console.error('Error al eliminar cuenta propia:', err);
+    res.status(500).json({ error: 'No se pudo completar la eliminación de la cuenta.' });
+  }
+});
+
 router.post('/solicitar-dm', verificarToken, (req, res) => {
   if (req.usuario.rol !== 'jugador') {
     return res.status(400).json({ error: 'Ya tienes rango o no puedes solicitarlo.' });
@@ -463,6 +511,13 @@ function promoverHandler(req, res) {
       io.emit('actualizacion-usuarios');
       io.emit('actualizacion-solicitudes');
     }
+    // 🔔 Notificación Push de ascenso a DM
+    enviarPushAUsuarios([req.params.id], {
+      titulo: '🎲 ¡Ascendiste a Dungeon Master!',
+      cuerpo: 'El Alto Mando aprobó tu solicitud. Ya podés crear tus propias mesas de Rol en las jornadas.',
+      url: '/'
+    });
+
     res.send('¡Ascenso completado!');
   });
 }
@@ -1268,22 +1323,12 @@ router.put('/sanciones/justificar', verificarToken, async (req, res) => {
       [inscripcion.usuario_id, mensajeNotif]
     );
 
-    // Notificación vía Telegram
-    if (inscripcion.telegram_chat_id) {
-      const msgTelegram = `⚖️ <b>Resolución del Gremio - Indulto Concedido</b>
-
-` +
-        `Estimado/a aventurero/a <b>${inscripcion.usuario_nombre}</b>:
-` +
-        `Tu inasistencia en la mesa <b>"${inscripcion.partida_titulo}"</b> (${inscripcion.evento_nombre}) ha sido justificada por la Administración.
-
-` +
-        `✨ <i>Motivo:</i> ${motivoTexto}
-
-` +
-        `Se ha removido el deshonor de tu hoja de aventurero y se restableció tu inscripción para próximas jornadas.`;
-      enviarMensajeTelegram(inscripcion.telegram_chat_id, msgTelegram).catch(err => console.error('Error enviando Telegram de indulto:', err));
-    }
+    // 🔔 Notificación Push de indulto
+    enviarPushAUsuarios([inscripcion.usuario_id], {
+      titulo: '⚖️ Indulto Concedido por el Gremio',
+      cuerpo: `Tu inasistencia en "${inscripcion.partida_titulo}" fue justificada. Se retiró el deshonor y ya podés volver a anotarte.`,
+      url: '/'
+    });
 
     // Emisión de Sockets
     const io = req.app.get('io');
@@ -1351,21 +1396,12 @@ router.put('/sanciones/indulto-total', verificarToken, async (req, res) => {
       [usuario_id, msgNotif]
     );
 
-    // Telegram
-    if (usuario.telegram_chat_id) {
-      const msgTelegram = `⚖️ <b>Resolución Extraordinaria del Gremio - ¡Indulto Total!</b>
-
-` +
-        `Estimado/a aventurero/a <b>${usuario.nombre}</b>:
-` +
-        `El Alto Mando ha otorgado un <b>Indulto Total</b> a tu favor.
-` +
-        `✨ Todas tus inasistencias pasadas han sido justificadas y cualquier restricción para participar de nuevas jornadas ha sido levantada.
-
-` +
-        `<i>Motivo:</i> ${motivoTexto}`;
-      enviarMensajeTelegram(usuario.telegram_chat_id, msgTelegram).catch(err => console.error('Error enviando Telegram indulto total:', err));
-    }
+    // 🔔 Notificación Push de Indulto Total
+    enviarPushAUsuarios([usuario_id], {
+      titulo: '⚖️ ¡Indulto Total Concedido!',
+      cuerpo: `El Alto Mando justificó tus inasistencias previas (${motivoTexto}). Quedás habilitado para próximas jornadas.`,
+      url: '/'
+    });
 
     // Sockets
     const io = req.app.get('io');

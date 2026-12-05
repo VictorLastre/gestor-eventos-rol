@@ -1,6 +1,16 @@
 import { useState, useEffect } from 'react';
 import Swal from 'sweetalert2'; 
 import { fetchProtegido } from '../utils/api'; 
+import {
+  esAppInstalada,
+  esDispositivoIOS,
+  soportaWebPush,
+  suscribirEventoInstalacion,
+  dispararInstalacionPWA,
+  habilitarPWAParaAdmin,
+  urlBase64ToUint8Array,
+  detectarNombreDispositivo
+} from '../utils/pwa';
 import { io } from 'socket.io-client';
 import AvatarUsuario from './AvatarUsuario';
 import { obtenerRangoDM } from '../utils/rangoHonor';
@@ -39,7 +49,161 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
   });
 
   const [retratosOcupados, setRetratosOcupados] = useState([]);
+  const [pushConfigurado, setPushConfigurado] = useState(false);
+  const [pushPublicKey, setPushPublicKey] = useState('');
+  const [pushSuscripto, setPushSuscripto] = useState(false);
+  const [procesandoPush, setProcesandoPush] = useState(false);
+  const [puedeInstalarPWA, setPuedeInstalarPWA] = useState(false);
+  const appYaInstalada = esAppInstalada();
+  const esIOS = esDispositivoIOS();
+
   const esAdminSantaRosa = usuarioGuardado?.rol === 'superadmin' || (usuarioGuardado?.rol === 'admin' && Number(usuarioGuardado?.club_id || 1) === 1);
+
+  useEffect(() => {
+    const unsub = suscribirEventoInstalacion(setPuedeInstalarPWA);
+    fetchProtegido('/api/push/mi-estado')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data) {
+          setPushConfigurado(Boolean(data.configurado));
+          setPushPublicKey(data.publicKey || '');
+        }
+      })
+      .catch(() => {});
+
+    if (soportaWebPush()) {
+      navigator.serviceWorker.getRegistration('/sw.js')
+        .then(reg => (reg ? reg.pushManager.getSubscription() : null))
+        .then(sub => setPushSuscripto(Boolean(sub)))
+        .catch(() => {});
+    }
+    return unsub;
+  }, []);
+
+  const manejarActivarPushUsuario = async () => {
+    if (!soportaWebPush()) {
+      return Swal.fire({
+        title: 'Navegador no compatible',
+        text: esIOS ? 'En iPhone primero tocá Compartir (↑) → "Agregar a pantalla de inicio" y abrí la app desde el ícono.' : 'Tu navegador no soporta Web Push.',
+        icon: 'info', background: '#09090b', color: '#fff'
+      });
+    }
+    setProcesandoPush(true);
+    try {
+      const permiso = await Notification.requestPermission();
+      if (permiso !== 'granted') {
+        return Swal.fire({ title: 'Permiso bloqueado', text: 'Habilitá las notificaciones para rollapampa.org en los ajustes de tu navegador.', icon: 'warning', background: '#09090b', color: '#fff' });
+      }
+      const reg = (await habilitarPWAParaAdmin()) || (await navigator.serviceWorker.ready);
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(pushPublicKey)
+        });
+      }
+      const res = await fetchProtegido('/api/push/suscribir', {
+        method: 'POST',
+        body: JSON.stringify({ subscription: sub.toJSON(), dispositivo: `${detectarNombreDispositivo()}${appYaInstalada ? ' (App)' : ''}` })
+      });
+      if (res.ok) {
+        setPushSuscripto(true);
+        Swal.fire({ title: '🔔 ¡Notificaciones Activadas!', text: 'Te avisaremos de tus mesas y jornadas incluso con la app cerrada.', icon: 'success', background: '#09090b', color: '#fff', confirmButtonColor: '#10b981' });
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setProcesandoPush(false);
+    }
+  };
+
+  const manejarDesactivarPushUsuario = async () => {
+    setProcesandoPush(true);
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      if (sub) {
+        await fetchProtegido('/api/push/desuscribir', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) });
+        await sub.unsubscribe();
+      }
+      setPushSuscripto(false);
+    } finally {
+      setProcesandoPush(false);
+    }
+  };
+
+  const manejarProbarPushUsuario = async () => {
+    setProcesandoPush(true);
+    try {
+      const res = await fetchProtegido('/api/push/probar', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        Swal.fire({
+          title: '🔔 ¡Prueba enviada!',
+          text: data.mensaje || 'Deberías recibir una notificación en tu dispositivo en segundos.',
+          icon: 'success',
+          background: '#09090b',
+          color: '#fff',
+          confirmButtonColor: '#10b981'
+        });
+      } else {
+        Swal.fire({ title: 'Aviso', text: data.error || 'No se pudo enviar la prueba.', icon: 'warning', background: '#09090b', color: '#fff' });
+      }
+    } catch (e) {
+      if (e !== 'Sesión expirada') console.error(e);
+    } finally {
+      setProcesandoPush(false);
+    }
+  };
+
+  const manejarInstalarApp = async () => {
+    const res = await dispararInstalacionPWA();
+    if (res?.outcome === 'unavailable') {
+      Swal.fire({
+        title: 'Instalar Rol La Pampa',
+        html: esIOS
+          ? 'En Safari tocá <b>Compartir (↑)</b> y luego <b>"Agregar a pantalla de inicio"</b>.'
+          : 'Abrí el menú del navegador (<b>⋮</b>) y tocá <b>"Instalar aplicación"</b>.',
+        icon: 'info', background: '#09090b', color: '#fff'
+      });
+    }
+  };
+
+  const manejarEliminarCuenta = async () => {
+    const { value: passwordConfirm } = await Swal.fire({
+      title: '🗑️ Eliminar Cuenta Permanentemente',
+      html: '<p class="text-sm text-zinc-300 mb-3">Esta acción es <b class="text-red-400">irreversible</b>. Se borrarán tus datos personales, inscripciones activas y suscripciones.<br/><br/>Ingresá tu contraseña actual para confirmar:</p>',
+      input: 'password',
+      inputPlaceholder: 'Tu contraseña actual',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, eliminar mi cuenta',
+      cancelButtonText: 'Cancelar',
+      background: '#09090b',
+      color: '#fff',
+      confirmButtonColor: '#ef4444',
+      customClass: { popup: 'border border-red-500/40 rounded-[2rem]' }
+    });
+
+    if (!passwordConfirm) return;
+
+    try {
+      const res = await fetchProtegido('/api/usuarios/mi-cuenta', {
+        method: 'DELETE',
+        body: JSON.stringify({ password: passwordConfirm })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('usuario');
+        await Swal.fire({ title: 'Cuenta Eliminada', text: data.mensaje, icon: 'success', background: '#09090b', color: '#fff' });
+        window.location.href = '/';
+      } else {
+        Swal.fire({ title: 'No se pudo eliminar', text: data.error || 'Revisá tu contraseña.', icon: 'error', background: '#09090b', color: '#fff' });
+      }
+    } catch (e) {
+      if (e !== 'Sesión expirada') console.error(e);
+    }
+  };
 
   useEffect(() => {
     if (!esAdminSantaRosa) return;
@@ -535,65 +699,25 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-6">
-              <div className="space-y-2">
-                <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest ml-2 flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 bg-sky-500 rounded-full animate-pulse"></span> 
-                  Vinculación con Telegram
-                </label>
-                
-                <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-6 flex flex-col md:flex-row items-center justify-between gap-4">
-                  <div>
-                    <h4 className="text-white font-bold">Recibe notificaciones en tu móvil</h4>
-                    <p className="text-zinc-400 text-xs mt-1">Conecta tu cuenta para recibir avisos de tus mesas, cancelaciones o inscripciones.</p>
-                  </div>
-                  
-                  {usuarioGuardado?.telegram_chat_id ? (
-                    <div className="bg-emerald-500/10 border border-emerald-500/30 px-4 py-2 rounded-xl text-emerald-400 text-sm font-bold flex items-center gap-2">
-                      ✅ Cuenta Vinculada
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-2 w-full md:w-auto mt-4 md:mt-0">
-                      <a 
-                        href="https://t.me/+VctZXScrUAgxYTVh" 
-                        target="_blank" 
-                        rel="noreferrer"
-                        className="bg-zinc-800 hover:bg-zinc-700 text-[#24A1DE] border border-zinc-700 px-4 py-2.5 md:px-6 md:py-3 rounded-xl text-xs md:text-sm font-black tracking-wide transition-all flex items-center justify-center gap-2 whitespace-nowrap"
-                      >
-                        📢 1. Unirse al Canal
-                      </a>
-                      <a 
-                        href="#"
-                        onClick={async (e) => {
-                          e.preventDefault();
-                          // Abrimos la pestaña de inmediato (evita bloqueadores de popups) y luego cargamos el enlace firmado
-                          const ventana = window.open('', '_blank');
-                          try {
-                            const res = await fetchProtegido('/api/usuarios/telegram-link');
-                            const data = await res.json();
-                            if (!res.ok || !data.url) throw new Error(data.error || 'Sin enlace');
-                            if (ventana) ventana.location.href = data.url; else window.location.href = data.url;
-                          } catch (err) {
-                            if (ventana) ventana.close();
-                            if (err !== 'Sesión expirada') Swal.fire({ title: 'Error', text: 'No se pudo generar el enlace de Telegram.', icon: 'error', background: '#18181b', color: '#fff' });
-                          }
-                        }}
-                        className="bg-[#24A1DE] hover:bg-[#1d8ec5] text-white px-4 py-2.5 md:px-6 md:py-3 rounded-xl text-xs md:text-sm font-black tracking-wide transition-all shadow-lg shadow-sky-900/20 flex items-center justify-center gap-2 whitespace-nowrap"
-                      >
-                        <svg viewBox="0 0 24 24" className="w-4 h-4 md:w-5 md:h-5 fill-current" xmlns="http://www.w3.org/2000/svg">
-                          <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.892-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
-                        </svg>
-                        2. Activar Notificaciones
-                      </a>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            
             <div className="flex flex-col sm:flex-row gap-3 mt-2">
               <button onClick={guardarPerfil} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black py-4 rounded-2xl uppercase text-xs tracking-widest transition-all shadow-lg shadow-emerald-900/20">Grabar Ficha</button>
               <button onClick={() => setEditando(false)} className="px-8 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 font-black py-4 rounded-2xl uppercase text-xs tracking-widest transition-all">Descartar</button>
+            </div>
+
+            {/* 🔒 PRIVACIDAD Y ELIMINACIÓN DE CUENTA */}
+            <div className="mt-4 pt-6 border-t border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <a href="/privacidad" target="_blank" rel="noreferrer" className="text-xs font-bold text-zinc-400 hover:text-emerald-400 underline underline-offset-4">
+                🔒 Leer Política de Privacidad
+              </a>
+              {usuarioGuardado?.rol !== 'superadmin' && (
+                <button
+                  type="button"
+                  onClick={manejarEliminarCuenta}
+                  className="px-4 py-2 rounded-xl bg-red-950/40 hover:bg-red-600 text-red-400 hover:text-white border border-red-500/30 font-black text-[10px] uppercase tracking-widest transition-all"
+                >
+                  🗑️ Eliminar mi cuenta
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -652,13 +776,13 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
                       </span>
                     </div>
                   )}
-                  {usuarioGuardado?.telegram_chat_id ? (
-                    <p className="text-emerald-500 font-bold text-xs mt-2 flex items-center gap-2 select-none">
-                      🤖 Cuenta vinculada ✅
+                  {pushSuscripto ? (
+                    <p className="text-emerald-400 font-bold text-xs mt-2 flex items-center gap-2 select-none">
+                      🔔 Notificaciones Push activas
                     </p>
                   ) : (
-                    <p className="text-red-500 font-bold text-[11px] mt-2 flex items-center gap-2 select-none">
-                      ❌ Cuenta no vinculada
+                    <p className="text-zinc-500 font-bold text-[11px] mt-2 flex items-center gap-2 select-none">
+                      🔕 Notificaciones Push desactivadas
                     </p>
                   )}
                 </div>
@@ -683,6 +807,78 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
             </div>
           </div>
         )}
+      </section>
+
+      {/* 📲 APP MÓVIL Y NOTIFICACIONES PUSH (Visible para todos los usuarios) */}
+      <section className="bg-zinc-900/60 backdrop-blur-xl border border-emerald-500/25 p-5 md:p-6 rounded-[2rem] shadow-xl mb-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div className="space-y-1.5">
+          <div className="flex items-center flex-wrap gap-2">
+            <h3 className="text-sm sm:text-base font-black text-white uppercase tracking-wider flex items-center gap-2">
+              📲 App Móvil y Notificaciones Push
+            </h3>
+            {pushSuscripto ? (
+              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                ● Activas
+              </span>
+            ) : (
+              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-400 border border-zinc-700">
+                ○ Inactivas
+              </span>
+            )}
+            {appYaInstalada && (
+              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                ✅ App instalada
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-zinc-400 leading-relaxed max-w-2xl">
+            Instalá Rol La Pampa en tu celular y activá las alertas para enterarte al instante de nuevas jornadas, mesas, ascensos desde lista de espera y avisos de tu Master.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {!appYaInstalada && (
+            <button
+              type="button"
+              onClick={manejarInstalarApp}
+              className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-indigo-900/30 active:scale-95"
+            >
+              {puedeInstalarPWA ? '📲 Instalar App' : '📲 Cómo Instalar'}
+            </button>
+          )}
+
+          {pushConfigurado && (
+            pushSuscripto ? (
+              <>
+                <button
+                  type="button"
+                  disabled={procesandoPush}
+                  onClick={manejarProbarPushUsuario}
+                  className="bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all disabled:opacity-50"
+                >
+                  🧪 Probar
+                </button>
+                <button
+                  type="button"
+                  disabled={procesandoPush}
+                  onClick={manejarDesactivarPushUsuario}
+                  className="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all disabled:opacity-50"
+                >
+                  🔕 Desactivar
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={procesandoPush}
+                onClick={manejarActivarPushUsuario}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-emerald-900/30 active:scale-95 disabled:opacity-50"
+              >
+                {procesandoPush ? 'Activando...' : '🔔 Activar Notificaciones'}
+              </button>
+            )
+          )}
+        </div>
       </section>
 
       {/* 🏅 VITRINA DE MEDALLAS Y LOGROS */}

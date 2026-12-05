@@ -386,7 +386,7 @@ function Partida(props) {
         const { isConfirmed } = await Swal.fire({
           title: '⏳ Lista de Espera',
           html: `<p class="text-zinc-300 text-sm mb-2">La mesa está completa (<b>${totalTitulares}/${props.cupo}</b> cupos ocupados).</p>
-                 <p class="text-zinc-400 text-xs">¿Deseas anotarte como <b>Suplente #${totalSuplentes + 1}</b>? Si un jugador cancela o se da de baja, el sistema te ascenderá a titular automáticamente y te avisará por Telegram.</p>`,
+                 <p class="text-zinc-400 text-xs">¿Deseas anotarte como <b>Suplente #${totalSuplentes + 1}</b>? Si un jugador cancela o se da de baja, el sistema te ascenderá a titular automáticamente y te avisará con una notificación push.</p>`,
           icon: 'info',
           showCancelButton: true,
           confirmButtonText: 'Sí, anotarme en espera',
@@ -1617,11 +1617,11 @@ function Partida(props) {
                 <div className="mb-10">
                   <h4 className="text-[10px] font-black text-sky-500 uppercase tracking-[0.3em] mb-4 flex items-center gap-2">
                     <span className="w-2 h-2 bg-sky-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(14,165,233,0.8)]"></span> 
-                    Enviar Aviso de Telegram (Solo DM)
+                    Enviar Aviso Push a Jugadores (Solo DM)
                   </h4>
                   <div className="bg-sky-950/10 rounded-[2rem] p-6 border border-sky-500/20 shadow-inner space-y-4">
                     <p className="text-zinc-500 text-xs font-bold leading-relaxed">
-                      Escribe un aviso para tus jugadores. Se enviará un mensaje privado a través del bot a todos los inscritos en la mesa que tengan su Telegram vinculado.
+                      Escribe un aviso para tus jugadores. Llegará como notificación push y aviso en el portal a todos los inscritos en la mesa.
                     </p>
                     <textarea 
                       value={mensajeTelegram} 

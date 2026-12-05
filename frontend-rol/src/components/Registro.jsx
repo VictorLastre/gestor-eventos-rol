@@ -590,14 +590,17 @@ function Registro({ irALogin, clubActivo, clubes = [] }) {
             </div>
           </button>
 
-          <div className="mt-8 md:mt-10 text-center relative z-10 border-t border-zinc-800/50 pt-6 md:pt-8">
+          <div className="mt-8 md:mt-10 text-center relative z-10 border-t border-zinc-800/50 pt-6 md:pt-8 space-y-3">
               <button 
                 type="button" 
                 onClick={irALogin}
-                className="text-[9px] md:text-[10px] text-zinc-500 hover:text-emerald-400 font-bold uppercase tracking-widest transition-colors"
+                className="text-[9px] md:text-[10px] text-zinc-500 hover:text-emerald-400 font-bold uppercase tracking-widest transition-colors block mx-auto"
               >
                   ¿Ya eres miembro? Volver al Portal
               </button>
+              <a href="/privacidad" target="_blank" rel="noreferrer" className="text-[10px] text-zinc-500 hover:text-zinc-300 underline underline-offset-4 inline-block">
+                Política de Privacidad
+              </a>
           </div>
         </form>
         )}

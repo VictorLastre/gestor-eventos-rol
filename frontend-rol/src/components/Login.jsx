@@ -311,6 +311,11 @@ function Login(props) {
             <p className="text-[11px] text-zinc-500">
               También podés pedir ayuda a un <span className="text-emerald-500/80 font-bold">Administrador</span> del gremio.
             </p>
+            <div className="pt-2">
+              <a href="/privacidad" target="_blank" rel="noreferrer" className="text-[10px] text-zinc-500 hover:text-zinc-300 underline underline-offset-4">
+                Política de Privacidad
+              </a>
+            </div>
         </div>
       </div>
 

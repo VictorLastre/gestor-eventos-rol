@@ -125,9 +125,9 @@ function VitrinaMedallas({ usuarioId, datosIniciales, compacta = false, clubId =
               <span className="text-sm sm:text-base font-black text-indigo-400">🎲 {estadisticas.sistemas_probados}</span>
             </div>
             <div className="bg-zinc-950/60 p-2.5 rounded-xl border border-zinc-800 text-center">
-              <span className="text-[10px] text-zinc-500 font-black uppercase tracking-wider block">Telegram</span>
+              <span className="text-[10px] text-zinc-500 font-black uppercase tracking-wider block">Notificaciones</span>
               <span className="text-sm sm:text-base font-black text-purple-400">
-                {estadisticas.telegram_vinculado ? '✈️ Vinculado' : '⏳ Pendiente'}
+                {estadisticas.telegram_vinculado ? '🔔 Activas' : '⏳ Pendiente'}
               </span>
             </div>
           </div>

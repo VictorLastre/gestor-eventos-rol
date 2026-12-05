@@ -148,10 +148,33 @@ const enviarPushAdmins = async ({ titulo, cuerpo, url = '/', enviadoPor = null, 
   }
 };
 
+// Envía una notificación Push a todos los usuarios suscriptos de una sede (o solo a DMs si soloDMs = true)
+const enviarPushClub = async (clubId, { titulo, cuerpo, url = '/', soloDMs = false }) => {
+  if (!vapidConfigurado) return { total: 0, enviados: 0, fallidos: 0 };
+  try {
+    let sql = 'SELECT id FROM usuarios WHERE 1=1';
+    const params = [];
+    if (clubId && clubId !== 'todos') {
+      sql += ' AND IFNULL(club_id, 1) = ?';
+      params.push(parseInt(clubId, 10) || 1);
+    }
+    if (soloDMs) {
+      sql += " AND rol IN ('dm', 'admin', 'superadmin')";
+    }
+    const [usuarios] = await db.promise().query(sql, params);
+    const ids = (usuarios || []).map((u) => u.id);
+    return await enviarPushAUsuarios(ids, { titulo, cuerpo, url });
+  } catch (err) {
+    console.error('❌ Error en enviarPushClub:', err.message);
+    return { total: 0, enviados: 0, fallidos: 0 };
+  }
+};
+
 module.exports = {
   estaConfigurado,
   getPublicKey,
   asegurarTablasPush,
   enviarPushAUsuarios,
-  enviarPushAdmins
+  enviarPushAdmins,
+  enviarPushClub
 };

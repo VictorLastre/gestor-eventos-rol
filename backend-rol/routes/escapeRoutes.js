@@ -95,7 +95,7 @@ router.get('/:eventoId', verificarToken, (req, res) => {
   });
 });
 
-const { enviarMensajeAlCanal } = require('../utils/telegram');
+const { enviarPushClub } = require('../utils/push');
 
 // 2. CREAR UNA SALA DE ESCAPE Y SUS TURNOS
 router.post('/:eventoId', verificarToken, (req, res) => {
@@ -147,19 +147,16 @@ router.post('/:eventoId', verificarToken, (req, res) => {
       const io = req.app.get('io');
       if (io) emitirAClub(io, 'actualizacion-escapes', { eventoId: parseInt(eventoId) });
 
-      // ✨ ANUNCIO EN TELEGRAM (Canal)
-      db.query("SELECT nombre FROM eventos WHERE id = ?", [eventoId], (errEv, resEv) => {
+      // 🔔 NOTIFICACIÓN PUSH A LA SEDE
+      db.query("SELECT nombre, IFNULL(club_id, 1) AS club_id FROM eventos WHERE id = ?", [eventoId], (errEv, resEv) => {
         const nombreEvento = resEv && resEv[0]?.nombre || "Jornada";
-        const mensajeTelegram = `🔐 <b>¡Nueva Sala de Escape Habilitada!</b>\n\n` +
-          `🚪 <b>${titulo}</b>\n` +
-          `📝 <i>"${descripcion}"</i>\n\n` +
-          `🔮 <b>Jornada:</b> ${nombreEvento}\n` +
-          `⚙️ <b>Dificultad:</b> ${dificultad} | 👥 <b>Cupo:</b> ${cupo_por_turno} jugadores\n` +
-          `⏰ <b>Pases disponibles:</b>\n` +
-          turnos.map(t => `  • ${t.hora_inicio.substring(0, 5)} - ${t.hora_fin.substring(0, 5)}`).join('\n') + `\n\n` +
-          `🗝️ ¡Reserva tu turno en el portal antes de que se llenen!`;
-        
-        enviarMensajeAlCanal(mensajeTelegram);
+        const clubIdEv = resEv && resEv[0]?.club_id ? resEv[0].club_id : 1;
+        const resumenTurnos = turnos.map(t => `${t.hora_inicio.substring(0, 5)}-${t.hora_fin.substring(0, 5)}`).join(", ");
+        enviarPushClub(clubIdEv, {
+          titulo: `🔐 Nuevo Escape Room: ${titulo}`,
+          cuerpo: `${nombreEvento} · ${dificultad} · Cupo ${cupo_por_turno}/pase (${resumenTurnos})`,
+          url: "/"
+        });
       });
 
       res.status(201).json({ mensaje: '¡Escape Room habilitado con éxito!' });

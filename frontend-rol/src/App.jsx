@@ -76,14 +76,10 @@ function App() {
   const [mostrarCumpleanos, setMostrarCumpleanos] = useState(false); 
   const appInstalada = esAppInstalada();
 
-  // 📲 Habilitar instalación PWA y Service Worker SOLO para Administradores / Superadmin
+  // 📲 Registrar Service Worker y habilitar PWA para TODA la comunidad (listo para Google Play / TWA)
   useEffect(() => {
-    if (usuarioLogueado && (usuarioLogueado.rol === 'admin' || usuarioLogueado.rol === 'superadmin')) {
-      habilitarPWAParaAdmin();
-    } else {
-      deshabilitarPWA();
-    }
-  }, [usuarioLogueado?.rol]);
+    habilitarPWAParaAdmin();
+  }, []);
 
   // Cambiar vista interna y registrar paso en el historial del navegador
   const cambiarVista = (nuevaVista, metadata = {}) => {

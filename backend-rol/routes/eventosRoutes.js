@@ -62,7 +62,7 @@ router.get('/', (req, res) => {
   });
 });
 
-const { enviarMensajeAlCanal } = require('../utils/telegram');
+const { enviarPushClub } = require('../utils/push');
 const { verificarRachaDM } = require('../utils/verificarRachaDM');
 
 // 2. Crear un nuevo evento (Solo Admins)
@@ -109,36 +109,15 @@ router.post('/', verificarToken, (req, res) => {
     const io = req.app.get('io');
     if (io) emitirAClub(io, 'actualizacion-eventos', { club_id: typeof idClub !== 'undefined' ? idClub : (req.body.club_id || 1) }, typeof idClub !== 'undefined' ? idClub : (req.body.club_id || null));
     
-    // ✨ ANUNCIO EN TELEGRAM (Canal) - Mensaje 1 (Detalles del evento, Inmediato)
-    const hInicio = hora_inicio ? hora_inicio.substring(0, 5) : '15:00';
-    const hFin = hora_fin ? hora_fin.substring(0, 5) : '20:30';
+    // 🔔 ANUNCIO PUSH A LA SEDE (Nueva Jornada + Convocatoria a DMs)
+    const hInicio = hora_inicio ? hora_inicio.substring(0, 5) : '16:00';
+    const hFin = hora_fin ? hora_fin.substring(0, 5) : '20:00';
 
-    const mensajeEvento = `📅 <b>¡Nueva Jornada Convocada!</b>\n\n` +
-      `⚔️ <b>${nombre}</b>\n` +
-      `📝 <i>"${descripcion}"</i>\n\n` +
-      `🗓️ <b>Fecha:</b> ${fechaLimpia}\n` +
-      `⏱ <b>Horario:</b> ${hInicio} a ${hFin}\n` +
-      `📍 <b>Lugar:</b> ${lugar}, ${ciudad}\n\n` +
-      `🔮 ¡Regístrate en el portal y asegura tu lugar!`;
-      
-    enviarMensajeAlCanal(mensajeEvento);
-
-    // ✨ ANUNCIO EN TELEGRAM (Canal) - Mensaje 2 (Convocatoria DMs, a los 5 minutos)
-    const mensajeConvocatoria = `⚔️ <b>Convocatoria de Narradores</b> ⚔️\n\n` +
-      `Buscamos narradores y cronistas de cualquier sistema:\n` +
-      `🎲 Pampa Primigenia, Call of Cthulhu, Vampiro, Alien etc.\n` +
-      `🎭 Mesas para principiantes o avanzadas.\n` +
-      `⌛ Cada master decide a qué hora realiza su mesa. Siéntete libre de ponerte en contacto con tu grupo y llegar dentro del horario que disponemos.\n\n` +
-      `¡Gracias por hacer parte de esta hermosa comunidad!.\n\n` +
-      `👉 Puedes registrar tu aventura o crónica en:\n` +
-      `https://rollapampa.org/\n` +
-      `🔴 Puedes crear tu mesa hasta 24 horas antes del evento. Y puedes sumarte como aventurero hasta 1 hora antes del evento.\n\n` +
-      `Nos vemos en la mesa. ✨`;
-
-    // 5 minutos = 300,000 milisegundos
-    setTimeout(() => {
-      enviarMensajeAlCanal(mensajeConvocatoria);
-    }, 300000);
+    enviarPushClub(idClub, {
+      titulo: `📅 ¡Nueva Jornada: ${nombre}!`,
+      cuerpo: `🗓️ ${fechaLimpia} (${hInicio} a ${hFin} hs) en ${lugar || 'Sede'}${ciudad ? `, ${ciudad}` : ''}. ¡Sumate o proponé tu mesa!`,
+      url: '/'
+    });
 
     res.status(201).json({ mensaje: '¡Evento convocado con éxito!' });
   });
@@ -319,7 +298,7 @@ router.post('/:id/partidas', verificarToken, (req, res) => {
       }
 
       // ✨ ANUNCIO EN TELEGRAM (Canal)
-      const { enviarMensajeAlCanal } = require('../utils/telegram');
+      const { enviarPushClub } = require('../utils/push');
 const { verificarRachaDM } = require('../utils/verificarRachaDM');
       
       // Función auxiliar para obtener el nombre del sistema
@@ -338,27 +317,14 @@ const { verificarRachaDM } = require('../utils/verificarRachaDM');
       };
 
       obtenerNombreSistema().then(sistemaNombre => {
-        const mensajeTelegram = etiqueta === 'Juegos de Mesa'
-          ? `🃏 <b>¡Nuevo Juego de Mesa Convocado!</b>\n\n` +
-            `📦 <b>${titulo}</b>\n` +
-            `🎲 <b>Juego:</b> ${sistemaNombre}\n` +
-            `📝 <i>"${descripcion}"</i>\n\n` +
-            `👤 <b>Organiza:</b> ${req.usuario.nombre}\n` +
-            `🔮 <b>Jornada:</b> ${nombre_evento}\n` +
-            `⏱ <b>Turno:</b> ${turno} | 👥 <b>Cupo:</b> ${cupo} jugadores\n` +
-            `🌱 <b>¿Enseña reglas?:</b> ${apta_novatos ? 'Sí, apto para novatos' : 'No'}\n\n` +
-            `⚔️ ¡Anótate en el portal para jugar!`
-          : `🎲 <b>¡Nueva Mesa de Rol Forjada!</b>\n\n` +
-            `⚔️ <b>${titulo}</b>\n` +
-            `📜 <b>Sistema:</b> ${sistemaNombre}\n` +
-            `📝 <i>"${descripcion}"</i>\n\n` +
-            `🧙‍♂️ <b>Master:</b> ${req.usuario.nombre}\n` +
-            `🔮 <b>Jornada:</b> ${nombre_evento}\n` +
-            `⏱ <b>Turno:</b> ${turno} | 👥 <b>Cupo:</b> ${cupo} aventureros\n` +
-            `🌱 <b>Apta novatos:</b> ${apta_novatos ? 'Sí' : 'No'}\n\n` +
-            `🛡️ ¡Prepara tus dados y regístrate!`;
-
-        enviarMensajeAlCanal(mensajeTelegram);
+        db.query('SELECT IFNULL(club_id, 1) AS club_id FROM eventos WHERE id = ?', [eventoId], (errC, resC) => {
+          const idClubEv = resC?.[0]?.club_id || 1;
+          enviarPushClub(idClubEv, {
+            titulo: etiqueta === 'Juegos de Mesa' ? `🃏 Nuevo Juego de Mesa: ${titulo}` : `🎲 Nueva Mesa de Rol: ${titulo}`,
+            cuerpo: `${sistemaNombre} por ${req.usuario.nombre} en ${nombre_evento} (Turno ${turno}, cupo ${cupo}).`,
+            url: '/'
+          });
+        });
       });
 
       const io = req.app.get('io');
@@ -441,28 +407,20 @@ router.post('/:id/convocatoria', verificarToken, (req, res) => {
     const horaInicio = evento.hora_inicio ? evento.hora_inicio.substring(0, 5) : '15:00';
     const horaFin = evento.hora_fin ? evento.hora_fin.substring(0, 5) : '20:30';
     
-    const { enviarMensajeAlCanal } = require('../utils/telegram');
+    const { enviarPushClub } = require('../utils/push');
 const { verificarRachaDM } = require('../utils/verificarRachaDM');
     
-    const mensajeTelegram = `⚔️ <b>Convocatoria de Narradores</b> ⚔️ – ${evento.nombre}\n\n` +
-      `📍 ${evento.lugar}, ${evento.ciudad}\n` +
-      `📅 ${diaSemana}, ${dia} de ${mes}\n` +
-      `⏱ De ${horaInicio} a ${horaFin} hs\n\n` +
-      `Buscamos narradores y cronistas de cualquier sistema:\n` +
-      `🎲 Pampa Primigenia, Call of Cthulhu, Vampiro, Alien etc.\n` +
-      `🎭 Mesas para principiantes o avanzadas.\n` +
-      `⌛ Cada master decide a qué hora realiza su mesa. Siéntete libre de ponerte en contacto con tu grupo y llegar dentro del horario que disponemos.\n\n` +
-      `¡Gracias por hacer parte de esta hermosa comunidad!.\n\n` +
-      `👉 Puedes registrar tu aventura o crónica en:\n` +
-      `https://rollapampa.org/\n` +
-      `🔴 Puedes crear tu mesa hasta 24 horas antes del evento. Y puedes sumarte como aventurero hasta 1 hora antes del evento.\n\n` +
-      `Nos vemos en la mesa. ✨`;
-
-    enviarMensajeAlCanal(mensajeTelegram);
+    // 🔔 Convocatoria Push exclusiva a DMs de la sede
+    enviarPushClub(evento.club_id || 1, {
+      titulo: `⚔️ Convocatoria de DMs — ${evento.nombre}`,
+      cuerpo: `📍 ${evento.lugar || 'Sede'} (${diaSemana} ${dia} de ${mes}, ${horaInicio} a ${horaFin} hs). ¡Publicá tu mesa hasta 24 hs antes!`,
+      url: '/',
+      soloDMs: true
+    });
     
-    registrarLog(req.usuario, 'CONVOCATORIA_DMS', `Envió llamado a DMs por Telegram para: "${evento.nombre}".`);
+    registrarLog(req.usuario, 'CONVOCATORIA_DMS', `Envió llamado Push a DMs para: "${evento.nombre}".`);
     
-    res.json({ mensaje: 'Convocatoria enviada al canal de Telegram.' });
+    res.json({ mensaje: 'Convocatoria Push enviada a los DMs de la sede.' });
   });
 });
 

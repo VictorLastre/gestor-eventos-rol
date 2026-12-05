@@ -3,7 +3,7 @@ const router = express.Router();
 const db = require('../config/db');
 const verificarToken = require('../middlewares/auth');
 const { emitirAClub } = require('../utils/socketNotifier');
-const { enviarMensajeAlCanal, enviarMensajeTelegram } = require('../utils/telegram');
+const { enviarPushClub, enviarPushAUsuarios } = require('../utils/push');
 const { verificarRachaDM } = require('../utils/verificarRachaDM');
 
 // ✨ FUNCIÓN DEL ESCRIBA: REGISTRO EN LA BITÁCORA
@@ -171,28 +171,15 @@ router.post('/', verificarToken, (req, res) => {
         
       registrarLog(req.usuario, tipoMesaLog, descLog);
 
-      // ✨ ANUNCIO EN TELEGRAM (Canal)
-      db.query("SELECT nombre FROM eventos WHERE id = ?", [evento_id], (errEv, resEv) => {
+      // 🔔 ANUNCIO PUSH A LA SEDE
+      db.query("SELECT nombre, IFNULL(club_id, 1) AS club_id FROM eventos WHERE id = ?", [evento_id], (errEv, resEv) => {
         const nombreEvento = resEv && resEv[0]?.nombre || "Jornada";
-        const mensajeTelegram = etiqueta === 'Juegos de Mesa'
-          ? `🃏 <b>¡Nuevo Juego de Mesa Convocado!</b>\n\n` +
-            `📦 <b>${titulo}</b>\n` +
-            `🎲 <b>Juego:</b> ${sistema}\n` +
-            `📝 <i>"${descripcion}"</i>\n\n` +
-            `🔮 <b>Jornada:</b> ${nombreEvento}\n` +
-            `⏰ <b>Turno:</b> ${turno} | 👥 <b>Cupo:</b> ${cupo} jugadores\n` +
-            `🌱 <b>¿Enseña reglas?:</b> ${apta_novatos ? 'Sí, apto para novatos' : 'No'}\n\n` +
-            `⚔️ ¡Anótate en el portal para jugar!`
-          : `🎲 <b>¡Nueva Mesa de Rol Forjada!</b>\n\n` +
-            `⚔️ <b>${titulo}</b>\n` +
-            `📜 <b>Sistema:</b> ${sistema}\n` +
-            `📝 <i>"${descripcion}"</i>\n\n` +
-            `🔮 <b>Jornada:</b> ${nombreEvento}\n` +
-            `⏰ <b>Turno:</b> ${turno} | 👥 <b>Cupo:</b> ${cupo} aventureros\n` +
-            `🌱 <b>Apta novatos:</b> ${apta_novatos ? 'Sí' : 'No'}\n\n` +
-            `🛡️ ¡Prepara tus dados y regístrate!`;
-
-        enviarMensajeAlCanal(mensajeTelegram);
+        const idClub = resEv && resEv[0]?.club_id || 1;
+        enviarPushClub(idClub, {
+          titulo: etiqueta === 'Juegos de Mesa' ? `🃏 Nuevo Juego de Mesa: ${titulo}` : `🎲 Nueva Mesa de Rol: ${titulo}`,
+          cuerpo: `${sistema || etiqueta} • ${nombreEvento} (Turno ${turno}, cupo ${cupo}). ¡Anotate en la app!`,
+          url: '/'
+        });
       });
 
       if (etiqueta !== 'Juegos de Mesa') {
@@ -223,21 +210,22 @@ router.post('/', verificarToken, (req, res) => {
 });
 
 // ✨ FUNCIÓN PARA PROMOVER AL PRIMER SUPLENTE AUTOMÁTICAMENTE
-const promoverPrimerSuplente = async (partidaId, eventoId, titulo, etiqueta, dmTelegramId, io) => {
+const promoverPrimerSuplente = async (partidaId, eventoId, titulo, etiqueta, dmId, io) => {
   try {
     const [partidas] = await db.promise().query(
-      `SELECT p.cupo, 
+      `SELECT p.cupo, p.dungeon_master_id,
         (SELECT COUNT(*) FROM inscripciones WHERE partida_id = p.id AND (estado != 'espera' OR estado IS NULL)) as titulares_actuales
        FROM partidas p WHERE p.id = ?`,
       [partidaId]
     );
 
     if (partidas.length === 0) return null;
-    const { cupo, titulares_actuales } = partidas[0];
+    const { cupo, titulares_actuales, dungeon_master_id } = partidas[0];
+    const targetDmId = dmId || dungeon_master_id;
 
     if (titulares_actuales < cupo) {
       const [suplentes] = await db.promise().query(
-        `SELECT i.id, i.usuario_id, u.nombre, u.telegram_chat_id
+        `SELECT i.id, i.usuario_id, u.nombre
          FROM inscripciones i
          JOIN usuarios u ON i.usuario_id = u.id
          WHERE i.partida_id = ? AND i.estado = 'espera'
@@ -261,19 +249,20 @@ const promoverPrimerSuplente = async (partidaId, eventoId, titulo, etiqueta, dmT
           [suplente.usuario_id, `🎉 ¡Buenas noticias! Se liberó un cupo en la mesa "${titulo}" y has pasado de la lista de espera a TITULAR de la partida. ¡Te esperamos!`]
         );
 
-        if (suplente.telegram_chat_id) {
-          const mensajeJugador = `🎉 <b>¡Lugar disponible en el Gremio!</b>\n\n` +
-            `Se ha liberado un cupo en la mesa de ${etiqueta}:\n` +
-            `🛡️ <b>${titulo}</b>\n\n` +
-            `¡Has ascendido de la <b>Lista de Espera</b> a <b>TITULAR</b> de la aventura! Prepárate para jugar. 🎲⚔️`;
-          enviarMensajeTelegram(suplente.telegram_chat_id, mensajeJugador);
-        }
+        // 🔔 Push al jugador promovido
+        enviarPushAUsuarios([suplente.usuario_id], {
+          titulo: '🎉 ¡Pasaste a TITULAR!',
+          cuerpo: `Se liberó un lugar en "${titulo}" (${etiqueta}) y subiste desde la lista de espera. ¡Te esperamos!`,
+          url: '/'
+        });
 
-        if (dmTelegramId) {
-          const mensajeDM = `🔄 <b>¡Suplente promovido automáticamente!</b>\n\n` +
-            `<b>${suplente.nombre}</b> ha ocupado la vacante liberada en tu mesa:\n` +
-            `🛡️ <b>${titulo}</b>`;
-          enviarMensajeTelegram(dmTelegramId, mensajeDM);
+        // 🔔 Push al DM
+        if (targetDmId) {
+          enviarPushAUsuarios([targetDmId], {
+            titulo: '🔄 Suplente promovido en tu mesa',
+            cuerpo: `${suplente.nombre} ocupó la vacante liberada en "${titulo}".`,
+            url: '/'
+          });
         }
 
         if (io) {
@@ -409,12 +398,11 @@ router.post('/:id/inscripciones', verificarToken, (req, res) => {
           const posicion = suplentes_count + 1;
           registrarLog(req.usuario, 'ANOTAR_SUPLENTE', `Se anotó como suplente #${posicion} en la mesa "${titulo}".`);
 
-          if (dm_telegram_id) {
-            const mensajeDM = `⏳ <b>¡Nuevo suplente en espera!</b>\n\n` +
-              `<b>${req.usuario.nombre}</b> se anotó como <b>Suplente #${posicion}</b> en tu mesa de ${etiqueta}:\n` +
-              `🛡️ <b>${titulo}</b>`;
-            enviarMensajeTelegram(dm_telegram_id, mensajeDM);
-          }
+          enviarPushAUsuarios([dungeon_master_id], {
+            titulo: '⏳ Nuevo suplente en espera',
+            cuerpo: `${req.usuario.nombre} se anotó como Suplente #${posicion} en "${titulo}".`,
+            url: '/'
+          });
 
           return res.status(201).send(`¡Te has anotado como Suplente #${posicion}! Si se libera un lugar, el sistema te ascenderá automáticamente.`);
         }
@@ -422,12 +410,11 @@ router.post('/:id/inscripciones', verificarToken, (req, res) => {
         const tipoMesaLog = etiqueta === 'Juegos de Mesa' ? 'UNIRSE_JUEGO' : 'INSCRIPCION_MESA';
         registrarLog(req.usuario, tipoMesaLog, `Se unió a la mesa de ${etiqueta} "${titulo}".`);
 
-        if (dm_telegram_id) {
-          const mensajeDM = `👤 <b>¡Un nuevo aventurero!</b>\n\n` +
-            `<b>${req.usuario.nombre}</b> se ha inscrito a tu mesa de ${etiqueta}:\n` +
-            `🛡️ <b>${titulo}</b>`;
-          enviarMensajeTelegram(dm_telegram_id, mensajeDM);
-        }
+        enviarPushAUsuarios([dungeon_master_id], {
+          titulo: '👤 ¡Nuevo aventurero en tu mesa!',
+          cuerpo: `${req.usuario.nombre} se inscribió en "${titulo}" (${etiqueta}).`,
+          url: '/'
+        });
         
         res.status(201).send('¡Te has unido a la partida!');
       });
@@ -444,15 +431,14 @@ router.delete('/:id/inscripciones', verificarToken, (req, res) => {
   const idUsuario = req.usuario.id;
 
   db.query(`
-    SELECT p.evento_id, p.titulo, p.etiqueta, u.telegram_chat_id AS dm_telegram_id,
+    SELECT p.evento_id, p.titulo, p.etiqueta, p.dungeon_master_id,
       (SELECT estado FROM inscripciones WHERE partida_id = p.id AND usuario_id = ?) as mi_estado
     FROM partidas p 
-    JOIN usuarios u ON p.dungeon_master_id = u.id 
     WHERE p.id = ?`, [idUsuario, idPartida], async (err, resultados) => {
     if (err) return res.status(500).send('Error en los registros.');
     if (resultados.length === 0) return res.status(404).send('La mesa no existe.');
     
-    const { evento_id, titulo, etiqueta, dm_telegram_id, mi_estado } = resultados[0];
+    const { evento_id, titulo, etiqueta, dungeon_master_id, mi_estado } = resultados[0];
     const eraSuplente = mi_estado === 'espera';
 
     const sqlDelete = 'DELETE FROM inscripciones WHERE partida_id = ? AND usuario_id = ?';
@@ -471,15 +457,14 @@ router.delete('/:id/inscripciones', verificarToken, (req, res) => {
       const tipoMesaLog = etiqueta === 'Juegos de Mesa' ? 'ABANDONAR_JUEGO' : 'ABANDONAR_MESA';
       registrarLog(req.usuario, tipoMesaLog, `Se retiró de la mesa de ${etiqueta} "${titulo}".`);
 
-      if (dm_telegram_id) {
-        const mensajeDM = `🚪 <b>¡Una baja en tu mesa!</b>\n\n` +
-          `<b>${req.usuario.nombre}</b> se ha retirado de tu mesa de ${etiqueta}:\n` +
-          `🛡️ <b>${titulo}</b>`;
-        enviarMensajeTelegram(dm_telegram_id, mensajeDM);
-      }
+      enviarPushAUsuarios([dungeon_master_id], {
+        titulo: '🚪 Baja en tu mesa',
+        cuerpo: `${req.usuario.nombre} se retiró de "${titulo}" (${etiqueta}).`,
+        url: '/'
+      });
 
       // ✨ MAGIA: Promover automáticamente al primer suplente
-      await promoverPrimerSuplente(idPartida, evento_id, titulo, etiqueta, dm_telegram_id, io);
+      await promoverPrimerSuplente(idPartida, evento_id, titulo, etiqueta, dungeon_master_id, io);
 
       if (io) emitirAClub(io, 'actualizacion-mesas', { eventoId: parseInt(evento_id) });
 
@@ -629,15 +614,12 @@ router.delete('/:id', verificarToken, (req, res) => {
           if (err) console.error("Error al crear notificaciones:", err);
         });
 
-        // ✨ ALERTA DE CANCELACIÓN EN TELEGRAM A LOS JUGADORES
-        inscritos.forEach(jugador => {
-          if (jugador.telegram_chat_id) {
-            const mensajeTelegram = `⚠️ <b>Mesa Cancelada</b>\n\n` +
-              `El Dungeon Master ha disuelto la mesa de ${etiqueta} a la que estabas inscrito:\n` +
-              `🛡️ <b>${titulo}</b>\n\n` +
-              `Tu inscripción ha sido cancelada.`;
-            enviarMensajeTelegram(jugador.telegram_chat_id, mensajeTelegram);
-          }
+        // 🔔 ALERTA PUSH DE CANCELACIÓN A TODOS LOS JUGADORES INSCRIPTOS
+        const idsInscritos = inscritos.map(j => j.usuario_id);
+        enviarPushAUsuarios(idsInscritos, {
+          titulo: '⚠️ Mesa Cancelada',
+          cuerpo: `Se disolvió la mesa "${titulo}" (${etiqueta}). Tu inscripción fue cancelada.`,
+          url: '/'
         });
       }
 
@@ -724,29 +706,35 @@ router.post('/:id/notificar-jugadores', verificarToken, (req, res) => {
     }
 
     const sqlInscritos = `
-      SELECT u.nombre, u.telegram_chat_id 
+      SELECT u.id, u.nombre
       FROM inscripciones i 
       JOIN usuarios u ON i.usuario_id = u.id 
       WHERE i.partida_id = ?
     `;
 
-    db.query(sqlInscritos, [partidaId], (err, jugadores) => {
+    db.query(sqlInscritos, [partidaId], async (err, jugadores) => {
       if (err) return res.status(500).json({ error: 'Error al consultar jugadores.' });
-      
-      const jugadoresConTelegram = jugadores.filter(j => j.telegram_chat_id);
 
-      if (jugadoresConTelegram.length === 0) {
-        return res.status(200).json({ mensaje: 'No hay jugadores con Telegram vinculado en esta mesa.' });
+      if (!jugadores || jugadores.length === 0) {
+        return res.status(200).json({ mensaje: 'No hay jugadores inscriptos en esta mesa todavía.' });
       }
 
-      jugadoresConTelegram.forEach(async (jugador) => {
-        const mensajeTelegram = `🧙‍♂️ <b>Aviso de tu DM en "${titulo}":</b>\n\n` +
-          `${mensaje}`;
-        
-        await enviarMensajeTelegram(jugador.telegram_chat_id, mensajeTelegram);
+      const idsJugadores = jugadores.map(j => j.id);
+      const resultado = await enviarPushAUsuarios(idsJugadores, {
+        titulo: `🧙‍♂️ Aviso de tu DM en "${titulo}"`,
+        cuerpo: mensaje.trim().slice(0, 300),
+        url: '/'
       });
 
-      res.json({ mensaje: `Mensaje enviado con éxito a los jugadores con Telegram.` });
+      // También guardamos aviso in-app en la campana del Gremio para quienes aún no activaron Push
+      const notifValues = idsJugadores.map(uid => [uid, `🧙‍♂️ Aviso de tu DM en "${titulo}": ${mensaje.trim()}`]);
+      db.query("INSERT INTO notificaciones (usuario_id, mensaje) VALUES ?", [notifValues], () => {});
+
+      res.json({
+        mensaje: resultado.enviados > 0
+          ? `Aviso enviado por Push a ${resultado.enviados} dispositivo(s) y guardado en la campana de los ${idsJugadores.length} jugador(es).`
+          : `Aviso guardado en la campana de los ${idsJugadores.length} jugador(es) (aún no activaron notificaciones Push en su celular).`
+      });
     });
   });
 });

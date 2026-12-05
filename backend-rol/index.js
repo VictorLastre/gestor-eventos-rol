@@ -95,7 +95,6 @@ const partidasRoutes = require('./routes/partidasRoutes');
 const usuariosRoutes = require('./routes/usuariosRoutes');
 const sistemasRoutes = require('./routes/sistemasRoutes'); 
 const escapeRoutes = require('./routes/escapeRoutes'); 
-const telegramRoutes = require('./routes/telegramRoutes');
 const buzonRoutes = require('./routes/buzonRoutes');
 const reputacionRoutes = require('./routes/reputacionRoutes');
 const crawlerRoutes = require('./routes/crawlerRoutes');
@@ -111,7 +110,6 @@ app.use('/api/partidas', partidasRoutes);
 app.use('/api/usuarios', usuariosRoutes); 
 app.use('/api/sistemas', sistemasRoutes);
 app.use('/api/escapes', escapeRoutes);
-app.use('/api/telegram', telegramRoutes);
 app.use('/api/buzon', buzonRoutes);
 app.use('/api/reputacion', reputacionRoutes);
 app.use('/api/crawler', crawlerRoutes);
@@ -139,6 +137,31 @@ app.use(express.static(path.join(__dirname, 'public'), {
     }
   }
 }));
+
+// 📱 Google Play (TWA Digital Asset Links) — listo para activar al subir a Play Console
+app.get('/.well-known/assetlinks.json', (req, res) => {
+  const packageName = process.env.TWA_PACKAGE_NAME;
+  const sha256 = process.env.TWA_SHA256_FINGERPRINT;
+  if (!packageName || !sha256) {
+    return res.json([]);
+  }
+  const fingerprints = sha256.split(',').map((s) => s.trim()).filter(Boolean);
+  res.json([
+    {
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: {
+        namespace: 'android_app',
+        package_name: packageName.trim(),
+        sha256_cert_fingerprints: fingerprints
+      }
+    }
+  ]);
+});
+
+// 🔒 Política de Privacidad pública (requisito obligatorio de Google Play Store)
+app.get('/privacidad', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'privacidad.html'));
+});
 
 // Catch-all actualizado: Usamos una expresión regular /.*/ en lugar del string '*'
 // Esto evita el PathError de las nuevas versiones de Express

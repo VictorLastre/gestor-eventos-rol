@@ -323,7 +323,8 @@ router.post('/login', authLimiter, async (req, res) => {
       usuario.rol = 'superadmin';
     }
 
-    const token = jwt.sign({ id: usuario.id, rol: usuario.rol, nombre: usuario.nombre, club_id: usuario.club_id_seguro || 1 }, JWT_SECRET, { expiresIn: '2h' });
+    // 📱 Sesión persistente de 30 días para experiencia de App móvil (PWA / Google Play)
+    const token = jwt.sign({ id: usuario.id, rol: usuario.rol, nombre: usuario.nombre, club_id: usuario.club_id_seguro || 1 }, JWT_SECRET, { expiresIn: '30d' });
     
     // ✨ LOGIN EXITOSO: Enviamos los datos al Frontend
     res.json({ 

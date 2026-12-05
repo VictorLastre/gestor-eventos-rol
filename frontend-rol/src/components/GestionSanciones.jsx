@@ -471,11 +471,6 @@ function GestionSanciones({ setVista, clubActivo }) {
                           <p className="text-[11px] text-zinc-400 truncate">
                             {u.nombre_completo || u.email}
                           </p>
-                          {u.telegram_chat_id && (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-blue-400 mt-0.5">
-                              ✈️ Telegram activo
-                            </span>
-                          )}
                         </div>
                       </div>
                     </td>

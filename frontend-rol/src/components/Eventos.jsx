@@ -323,7 +323,7 @@ function Eventos({ setVista, mesaActivaId, setMesaActivaId, clubActivo, setClubA
     
     const result = await Swal.fire({
       title: '¿Llamar a los Dungeon Masters?',
-      text: `Se enviará un mensaje oficial al canal de Telegram pidiendo Masters para "${evento.nombre}".`,
+      text: `Se enviará una notificación push a todos los Masters de la sede pidiendo mesas para "${evento.nombre}".`,
       icon: 'question',
       showCancelButton: true,
       background: '#09090b', color: '#fff', confirmButtonColor: '#10b981', cancelButtonColor: '#27272a',
@@ -339,8 +339,8 @@ function Eventos({ setVista, mesaActivaId, setMesaActivaId, clubActivo, setClubA
         
         if (res.ok) {
           Swal.fire({ 
-            title: '¡Cuervos Enviados!', 
-            text: 'El llamado ha resonado en Telegram.',
+            title: '¡Convocatoria Enviada!',
+            text: 'La notificación push fue enviada a los Masters de la sede.',
             icon: 'success', 
             background: '#09090b', 
             color: '#fff', 

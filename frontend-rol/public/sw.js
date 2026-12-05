@@ -1,10 +1,29 @@
-// Service Worker minimalista para PWA + Notificaciones Push (sin caché agresivo)
-self.addEventListener('install', () => {
+// Service Worker para PWA / Google Play (TWA) + Notificaciones Push + Pantalla Offline limpia
+const OFFLINE_CACHE = 'rollapampa-offline-v1';
+const OFFLINE_URL = '/offline.html';
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(OFFLINE_CACHE).then((cache) => cache.add(OFFLINE_URL)).catch(() => {})
+  );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== OFFLINE_CACHE).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+// Network-first: nunca atrapa versiones viejas; solo muestra offline.html si no hay internet en una navegación
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).catch(() => caches.match(OFFLINE_URL))
+    );
+  }
 });
 
 // Recibir notificaciones Push en segundo plano (incluso con la app cerrada)

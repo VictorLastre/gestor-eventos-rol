@@ -110,7 +110,12 @@ const calcularLogrosUsuario = async (usuarioId, db, clubId = null) => {
     const reputacionNeta = Number(usuario.reputacion_neta) || 0;
     const honorTotal = Number(usuario.honor_total) || 0;
     const mejorReputacion = Math.max(reputacionNeta, honorTotal);
-    const tieneTelegram = Boolean(usuario.telegram_chat_id);
+    let tienePush = false;
+    try {
+      const [[pushRow]] = await db.promise().query('SELECT COUNT(*) AS total FROM push_suscripciones WHERE usuario_id = ?', [usuarioId]);
+      tienePush = Number(pushRow?.total) > 0;
+    } catch { /* tabla opcional */ }
+    const tieneTelegram = tienePush || Boolean(usuario.telegram_chat_id);
 
     // Catálogo completo de medallas
     const catalogo = [
@@ -305,7 +310,7 @@ const calcularLogrosUsuario = async (usuarioId, db, clubId = null) => {
         titulo: 'Mensajero Arcano',
         icono: '✈️',
         color: 'purple',
-        descripcion: 'Has vinculado tu cuenta con el Bot de Telegram del Gremio.',
+        descripcion: 'Has activado las notificaciones push de Roll a Pampa en tu dispositivo.',
         meta: 1,
         progresoActual: tieneTelegram ? 1 : 0,
         desbloqueada: tieneTelegram

@@ -9,15 +9,33 @@ const {
   enviarPushAdmins
 } = require('../utils/push');
 
-// 🛡️ Por ahora, todo el módulo de App/Push está restringido a Administradores y Superadmin
+// 🛡️ Solo Administradores y Superadmin (para métricas y difusión del canal de Alto Mando)
 const soloAdmins = (req, res, next) => {
   if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
-    return res.status(403).json({ error: 'El canal de notificaciones Push está reservado por ahora al Alto Mando.' });
+    return res.status(403).json({ error: 'Acceso reservado al Alto Mando.' });
   }
   next();
 };
 
-// GET /api/push/estado - Clave pública VAPID, dispositivos suscriptos e historial del canal
+// GET /api/push/mi-estado - Disponible para TODOS los usuarios logueados (PWA / App)
+router.get('/mi-estado', verificarToken, async (req, res) => {
+  try {
+    const [misDispositivos] = await db.promise().query(
+      'SELECT id, endpoint, dispositivo, created_at FROM push_suscripciones WHERE usuario_id = ? ORDER BY created_at DESC',
+      [req.usuario.id]
+    );
+    res.json({
+      configurado: estaConfigurado(),
+      publicKey: getPublicKey(),
+      misDispositivos: misDispositivos || []
+    });
+  } catch (err) {
+    console.error('Error en /push/mi-estado:', err);
+    res.status(500).json({ error: 'Error al consultar el estado de notificaciones.' });
+  }
+});
+
+// GET /api/push/estado - Clave pública VAPID, dispositivos suscriptos e historial del canal (Solo Admins)
 router.get('/estado', verificarToken, soloAdmins, async (req, res) => {
   try {
     const [[totalRow]] = await db.promise().query(
@@ -25,6 +43,10 @@ router.get('/estado', verificarToken, soloAdmins, async (req, res) => {
        FROM push_suscripciones ps
        JOIN usuarios u ON u.id = ps.usuario_id
        WHERE u.rol IN ('admin', 'superadmin')`
+    );
+
+    const [[totalComunidadRow]] = await db.promise().query(
+      'SELECT COUNT(*) AS total FROM push_suscripciones'
     );
 
     const [misDispositivos] = await db.promise().query(
@@ -40,6 +62,7 @@ router.get('/estado', verificarToken, soloAdmins, async (req, res) => {
       configurado: estaConfigurado(),
       publicKey: getPublicKey(),
       totalSuscripciones: totalRow?.total || 0,
+      totalComunidad: totalComunidadRow?.total || 0,
       misDispositivos: misDispositivos || [],
       historial: historial || []
     });
@@ -49,8 +72,8 @@ router.get('/estado', verificarToken, soloAdmins, async (req, res) => {
   }
 });
 
-// POST /api/push/suscribir - Registrar suscripción del dispositivo actual
-router.post('/suscribir', verificarToken, soloAdmins, async (req, res) => {
+// POST /api/push/suscribir - Registrar suscripción del dispositivo actual (TODOS los usuarios logueados)
+router.post('/suscribir', verificarToken, async (req, res) => {
   if (!estaConfigurado()) {
     return res.status(503).json({ error: 'El servidor aún no tiene configuradas las claves VAPID.' });
   }
@@ -64,7 +87,7 @@ router.post('/suscribir', verificarToken, soloAdmins, async (req, res) => {
     return res.status(400).json({ error: 'Suscripción Push inválida.' });
   }
 
-  const nombreDispositivo = typeof dispositivo === 'string' ? dispositivo.trim().slice(0, 120) : 'Dispositivo Admin';
+  const nombreDispositivo = typeof dispositivo === 'string' ? dispositivo.trim().slice(0, 120) : 'Dispositivo Móvil';
 
   try {
     await db.promise().query(
@@ -78,15 +101,15 @@ router.post('/suscribir', verificarToken, soloAdmins, async (req, res) => {
       [req.usuario.id, endpoint.slice(0, 500), p256dh.slice(0, 255), auth.slice(0, 255), nombreDispositivo]
     );
 
-    res.status(201).json({ mensaje: 'Dispositivo suscripto al canal de notificaciones.' });
+    res.status(201).json({ mensaje: 'Dispositivo suscripto a las notificaciones de Rol La Pampa.' });
   } catch (err) {
     console.error('Error guardando suscripción push:', err);
     res.status(500).json({ error: 'No se pudo guardar la suscripción.' });
   }
 });
 
-// POST /api/push/desuscribir - Quitar suscripción del dispositivo actual
-router.post('/desuscribir', verificarToken, soloAdmins, async (req, res) => {
+// POST /api/push/desuscribir - Quitar suscripción del dispositivo actual (TODOS los usuarios logueados)
+router.post('/desuscribir', verificarToken, async (req, res) => {
   const { endpoint } = req.body || {};
   if (!endpoint || typeof endpoint !== 'string') {
     return res.status(400).json({ error: 'Endpoint requerido.' });
@@ -105,14 +128,14 @@ router.post('/desuscribir', verificarToken, soloAdmins, async (req, res) => {
 });
 
 // POST /api/push/probar - Enviar una notificación de prueba solo al usuario actual
-router.post('/probar', verificarToken, soloAdmins, async (req, res) => {
+router.post('/probar', verificarToken, async (req, res) => {
   if (!estaConfigurado()) {
     return res.status(503).json({ error: 'El servidor aún no tiene configuradas las claves VAPID.' });
   }
 
   const resultado = await enviarPushAUsuarios([req.usuario.id], {
-    titulo: '🔔 Prueba del Canal de Mando',
-    cuerpo: `¡Funciona, ${req.usuario.nombre}! Recibirás alertas aquí incluso con la app cerrada.`,
+    titulo: '🔔 Notificaciones Activas — Rol La Pampa',
+    cuerpo: `¡Funciona, ${req.usuario.nombre}! Recibirás avisos aquí incluso con la app cerrada.`,
     url: '/'
   });
 
@@ -123,7 +146,7 @@ router.post('/probar', verificarToken, soloAdmins, async (req, res) => {
   res.json({ mensaje: `Notificación de prueba enviada (${resultado.enviados}/${resultado.total}).`, ...resultado });
 });
 
-// POST /api/push/canal-admins - Difusión manual al canal de Administradores
+// POST /api/push/canal-admins - Difusión manual al canal de Administradores (Solo Admins)
 router.post('/canal-admins', verificarToken, soloAdmins, async (req, res) => {
   if (!estaConfigurado()) {
     return res.status(503).json({ error: 'El servidor aún no tiene configuradas las claves VAPID.' });
