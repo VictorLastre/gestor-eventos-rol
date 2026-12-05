@@ -253,43 +253,8 @@ function CanalNotificacionesAdmin() {
         </div>
       </div>
 
-      {/* Tarjetas de App y Suscripción */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* 1. Instalación de App */}
-        <div className="bg-zinc-950/70 border border-purple-500/20 rounded-3xl p-6 flex flex-col justify-between gap-5">
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-black uppercase tracking-widest text-purple-400">📲 App Móvil (PWA)</span>
-              {instalada && (
-                <span className="text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  ✅ Instalada
-                </span>
-              )}
-            </div>
-            <p className="text-sm text-zinc-300 leading-relaxed">
-              {instalada
-                ? 'Estás ejecutando Rol La Pampa como aplicación instalada. El módulo de La Cripta queda oculto automáticamente para una experiencia más liviana en celular.'
-                : 'Instala Rol La Pampa en tu celular sin pasar por tiendas. Solo los usuarios con rango Admin o Superadmin ven esta opción por ahora.'}
-            </p>
-            {esIOS && !instalada && (
-              <p className="text-xs text-amber-400/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 mt-3">
-                🍎 <b>iPhone / iPad:</b> Toca <b>Compartir (↑)</b> → <b>"Agregar a pantalla de inicio"</b> y luego abre la app desde el ícono para activar las notificaciones.
-              </p>
-            )}
-          </div>
-
-          {!instalada && (
-            <button
-              type="button"
-              onClick={instalarApp}
-              className="w-full py-3.5 px-5 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs uppercase tracking-widest transition-all shadow-lg shadow-purple-900/30"
-            >
-              {puedeInstalar ? '📲 Instalar App en este dispositivo' : '📲 Ver cómo instalar en este dispositivo'}
-            </button>
-          )}
-        </div>
-
-        {/* 2. Suscripción Push de este dispositivo */}
+      {/* Suscripción Push de este dispositivo */}
+      <div className="grid grid-cols-1 gap-6">
         <div className="bg-zinc-950/70 border border-emerald-500/20 rounded-3xl p-6 flex flex-col justify-between gap-5">
           <div>
             <div className="flex items-center justify-between gap-2 mb-3">

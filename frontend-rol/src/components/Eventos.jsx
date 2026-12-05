@@ -896,17 +896,18 @@ function Eventos({ setVista, mesaActivaId, setMesaActivaId, clubActivo, setClubA
               )}
 
               <div className="flex items-center justify-between mb-8">
-                <h3 className="text-2xl font-black text-white uppercase tracking-tighter italic">Mesas de la Jornada</h3>
-                <div className="flex gap-2">
-                  <button onClick={() => carruselPartidasRef.current?.scrollBy({left: -350, behavior: 'smooth'})} className="w-10 h-10 bg-zinc-900 border border-zinc-800 rounded-full flex items-center justify-center hover:bg-zinc-800 text-zinc-500 transition-colors">‹</button>
-                  <button onClick={() => carruselPartidasRef.current?.scrollBy({left: 350, behavior: 'smooth'})} className="w-10 h-10 bg-zinc-900 border border-zinc-800 rounded-full flex items-center justify-center hover:bg-zinc-800 text-zinc-500 transition-colors">›</button>
+                <div className="flex items-center gap-3">
+                  <h3 className="text-2xl font-black text-white uppercase tracking-tighter italic">Mesas de la Jornada</h3>
+                  <span className="bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-3 py-1 rounded-full text-xs font-black">
+                    {mesasOrdenadas.length}
+                  </span>
                 </div>
               </div>
 
               {mesasOrdenadas.length > 0 ? (
-                <div ref={carruselPartidasRef} className="flex flex-col sm:flex-row gap-4 sm:gap-6 sm:overflow-x-auto pb-6 sm:pb-12 scrollbar-hide sm:snap-x" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-6 sm:pb-12">
                   {mesasOrdenadas.map(p => (
-                    <div key={p.id} className="w-full sm:w-[350px] lg:w-[calc(33.333%-1rem)] flex-none sm:snap-start min-w-0">
+                    <div key={p.id} className="min-w-0">
                       <Partida 
                         {...p} 
                         eventoEsPasado={eventoSeleccionado.estado === 'Finalizado' || eventoSeleccionado.estado === 'Suspendido'} 
@@ -981,13 +982,12 @@ function Eventos({ setVista, mesaActivaId, setMesaActivaId, clubActivo, setClubA
               )}
 
               <div className="flex items-center justify-between mb-8">
-                <h3 className="text-2xl font-black text-white uppercase tracking-tighter italic">Salas Disponibles</h3>
-                {escapesDelEvento.length > 2 && (
-                  <div className="flex gap-2">
-                    <button onClick={() => carruselEscapesRef.current?.scrollBy({left: -350, behavior: 'smooth'})} className="w-10 h-10 bg-zinc-900 border border-zinc-800 rounded-full flex items-center justify-center hover:bg-zinc-800 text-zinc-500 transition-colors">‹</button>
-                    <button onClick={() => carruselEscapesRef.current?.scrollBy({left: 350, behavior: 'smooth'})} className="w-10 h-10 bg-zinc-900 border border-zinc-800 rounded-full flex items-center justify-center hover:bg-zinc-800 text-zinc-500 transition-colors">›</button>
-                  </div>
-                )}
+                <div className="flex items-center gap-3">
+                  <h3 className="text-2xl font-black text-white uppercase tracking-tighter italic">Salas Disponibles</h3>
+                  <span className="bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 px-3 py-1 rounded-full text-xs font-black">
+                    {escapesDelEvento.length}
+                  </span>
+                </div>
               </div>
 
               {escapesDelEvento.length > 0 ? (
@@ -1018,9 +1018,9 @@ function Eventos({ setVista, mesaActivaId, setMesaActivaId, clubActivo, setClubA
                     ))}
                   </div>
                 ) : (
-                  <div ref={carruselEscapesRef} className="flex flex-col sm:flex-row gap-4 sm:gap-6 sm:overflow-x-auto pb-6 sm:pb-12 scrollbar-hide sm:snap-x" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-6 sm:pb-12">
                     {escapesDelEvento.map(sala => (
-                      <div key={sala.id} className="w-full sm:w-[350px] lg:w-[calc(33.333%-1rem)] flex-none sm:snap-start min-w-0">
+                      <div key={sala.id} className="min-w-0">
                         <TarjetaEscape 
                           sala={sala} 
                           usuarioGuardado={usuarioGuardado} 
@@ -1090,17 +1090,18 @@ function Eventos({ setVista, mesaActivaId, setMesaActivaId, clubActivo, setClubA
               )}
 
               <div className="flex items-center justify-between mb-8">
-                <h3 className="text-2xl font-black text-white uppercase tracking-tighter italic">Juegos de la Jornada</h3>
-                <div className="flex gap-2">
-                  <button onClick={() => carruselJuegosRef.current?.scrollBy({left: -350, behavior: 'smooth'})} className="w-10 h-10 bg-zinc-900 border border-zinc-800 rounded-full flex items-center justify-center hover:bg-zinc-800 text-zinc-500 transition-colors">‹</button>
-                  <button onClick={() => carruselJuegosRef.current?.scrollBy({left: 350, behavior: 'smooth'})} className="w-10 h-10 bg-zinc-900 border border-zinc-800 rounded-full flex items-center justify-center hover:bg-zinc-800 text-zinc-500 transition-colors">›</button>
+                <div className="flex items-center gap-3">
+                  <h3 className="text-2xl font-black text-white uppercase tracking-tighter italic">Juegos de la Jornada</h3>
+                  <span className="bg-rose-500/15 text-rose-400 border border-rose-500/30 px-3 py-1 rounded-full text-xs font-black">
+                    {juegosOrdenados.length}
+                  </span>
                 </div>
               </div>
 
               {juegosOrdenados.length > 0 ? (
-                <div ref={carruselJuegosRef} className="flex flex-col sm:flex-row gap-4 sm:gap-6 sm:overflow-x-auto pb-6 sm:pb-12 scrollbar-hide sm:snap-x" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-6 sm:pb-12">
                   {juegosOrdenados.map(p => (
-                    <div key={p.id} className="w-full sm:w-[350px] lg:w-[calc(33.333%-1rem)] flex-none sm:snap-start min-w-0">
+                    <div key={p.id} className="min-w-0">
                       <Partida 
                         {...p} 
                         eventoEsPasado={eventoSeleccionado.estado === 'Finalizado' || eventoSeleccionado.estado === 'Suspendido'} 

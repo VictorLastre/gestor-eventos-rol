@@ -809,12 +809,12 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
         )}
       </section>
 
-      {/* 📲 APP MÓVIL Y NOTIFICACIONES PUSH (Visible para todos los usuarios) */}
+      {/* 🔔 NOTIFICACIONES PUSH (Visible para todos los usuarios) */}
       <section className="bg-zinc-900/60 backdrop-blur-xl border border-emerald-500/25 p-5 md:p-6 rounded-[2rem] shadow-xl mb-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-1.5">
           <div className="flex items-center flex-wrap gap-2">
             <h3 className="text-sm sm:text-base font-black text-white uppercase tracking-wider flex items-center gap-2">
-              📲 App Móvil y Notificaciones Push
+              🔔 Notificaciones Push
             </h3>
             {pushSuscripto ? (
               <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
@@ -825,28 +825,13 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
                 ○ Inactivas
               </span>
             )}
-            {appYaInstalada && (
-              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                ✅ App instalada
-              </span>
-            )}
           </div>
           <p className="text-xs text-zinc-400 leading-relaxed max-w-2xl">
-            Instalá Rol La Pampa en tu celular y activá las alertas para enterarte al instante de nuevas jornadas, mesas, ascensos desde lista de espera y avisos de tu Master.
+            Activá las alertas para enterarte al instante de nuevas jornadas, mesas, ascensos desde lista de espera y avisos de tu Master.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {!appYaInstalada && (
-            <button
-              type="button"
-              onClick={manejarInstalarApp}
-              className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-indigo-900/30 active:scale-95"
-            >
-              {puedeInstalarPWA ? '📲 Instalar App' : '📲 Cómo Instalar'}
-            </button>
-          )}
-
           {pushConfigurado && (
             pushSuscripto ? (
               <>
