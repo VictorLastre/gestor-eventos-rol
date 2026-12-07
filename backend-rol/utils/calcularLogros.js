@@ -17,7 +17,7 @@ const calcularLogrosUsuario = async (usuarioId, db, clubId = null) => {
     repSubquery += `) as reputacion_neta`;
 
     const [usuarios] = await db.promise().query(
-      `SELECT id, nombre, email, rol, telegram_chat_id, ${honorSubquery}, ${repSubquery}
+      `SELECT id, nombre, email, rol, telegram_chat_id, IFNULL(es_beta_tester, 0) as es_beta_tester, ${honorSubquery}, ${repSubquery}
        FROM usuarios WHERE id = ?`,
       [usuarioId]
     );
@@ -327,6 +327,17 @@ const calcularLogrosUsuario = async (usuarioId, db, clubId = null) => {
         meta: 1,
         progresoActual: (esFundador || esAdmin) ? 1 : 0,
         desbloqueada: (esFundador || esAdmin)
+      },
+      {
+        id: 'pionero_beta',
+        categoria: 'Linaje',
+        titulo: 'Pionero Beta App',
+        icono: '📱',
+        color: 'indigo',
+        descripcion: 'Te uniste a la prueba beta oficial de la App de Rol La Pampa en Google Play.',
+        meta: 1,
+        progresoActual: usuario.es_beta_tester ? 1 : 0,
+        desbloqueada: Boolean(usuario.es_beta_tester)
       }
     ];
 

@@ -804,7 +804,7 @@ router.get('/notificaciones', verificarToken, (req, res) => {
         console.error('Error al contar usuarios:', err);
         return res.status(500).json({ error: 'Error al obtener usuarios.' });
       }
-      const sql = `SELECT id, nombre, nombre_completo, email, rol, IFNULL(club_id, 1) as club_id, avatar, biografia, solicita_dm, es_dm_nuevo, telegram_chat_id, DATE_FORMAT(fecha_nacimiento, '%Y-%m-%d') as fecha_nacimiento, TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) as edad, IFNULL((SELECT SUM(r.voto) FROM reputacion r JOIN partidas p ON r.partida_id = p.id WHERE r.evaluado_id = usuarios.id AND p.dungeon_master_id = usuarios.id), 0) as honor_total, IFNULL((SELECT SUM(r.voto) FROM reputacion r JOIN partidas p ON r.partida_id = p.id WHERE r.evaluado_id = usuarios.id AND p.dungeon_master_id != usuarios.id), 0) as reputacion_neta FROM usuarios ${whereClausula} ORDER BY nombre ASC LIMIT ? OFFSET ?`;
+      const sql = `SELECT id, nombre, nombre_completo, email, rol, IFNULL(club_id, 1) as club_id, avatar, biografia, solicita_dm, es_dm_nuevo, IFNULL(es_beta_tester, 0) as es_beta_tester, telegram_chat_id, DATE_FORMAT(fecha_nacimiento, '%Y-%m-%d') as fecha_nacimiento, TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) as edad, IFNULL((SELECT SUM(r.voto) FROM reputacion r JOIN partidas p ON r.partida_id = p.id WHERE r.evaluado_id = usuarios.id AND p.dungeon_master_id = usuarios.id), 0) as honor_total, IFNULL((SELECT SUM(r.voto) FROM reputacion r JOIN partidas p ON r.partida_id = p.id WHERE r.evaluado_id = usuarios.id AND p.dungeon_master_id != usuarios.id), 0) as reputacion_neta FROM usuarios ${whereClausula} ORDER BY nombre ASC LIMIT ? OFFSET ?`;
       db.query(sql, paramsSelect, (err, resultados) => {
         if (err) {
           console.error('Error al listar usuarios:', err);
@@ -816,9 +816,32 @@ router.get('/notificaciones', verificarToken, (req, res) => {
   });
   
   router.get('/yo', verificarToken, (req, res) => {
-    db.query("SELECT id, nombre, nombre_completo, email, rol, IFNULL(club_id, 1) as club_id, avatar, biografia, solicita_dm, es_dm_nuevo, telegram_chat_id, DATE_FORMAT(fecha_nacimiento, '%Y-%m-%d') as fecha_nacimiento, TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) as edad, IFNULL((SELECT SUM(r.voto) FROM reputacion r JOIN partidas p ON r.partida_id = p.id WHERE r.evaluado_id = usuarios.id AND p.dungeon_master_id = usuarios.id), 0) as honor_total, IFNULL((SELECT SUM(r.voto) FROM reputacion r JOIN partidas p ON r.partida_id = p.id WHERE r.evaluado_id = usuarios.id AND p.dungeon_master_id != usuarios.id), 0) as reputacion_neta FROM usuarios WHERE id = ?", [req.usuario.id], (err, resultados) => {
+    db.query("SELECT id, nombre, nombre_completo, email, rol, IFNULL(club_id, 1) as club_id, avatar, biografia, solicita_dm, es_dm_nuevo, IFNULL(es_beta_tester, 0) as es_beta_tester, telegram_chat_id, DATE_FORMAT(fecha_nacimiento, '%Y-%m-%d') as fecha_nacimiento, TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) as edad, IFNULL((SELECT SUM(r.voto) FROM reputacion r JOIN partidas p ON r.partida_id = p.id WHERE r.evaluado_id = usuarios.id AND p.dungeon_master_id = usuarios.id), 0) as honor_total, IFNULL((SELECT SUM(r.voto) FROM reputacion r JOIN partidas p ON r.partida_id = p.id WHERE r.evaluado_id = usuarios.id AND p.dungeon_master_id != usuarios.id), 0) as reputacion_neta FROM usuarios WHERE id = ?", [req.usuario.id], (err, resultados) => {
       if (err || resultados.length === 0) return res.status(404).json({ error: 'No encontrado.' });
       res.json(resultados[0]);
+    });
+  });
+
+  // 📱 REGISTRAR PIONERO BETA APP (automático al abrir la app instalada en Google Play / TWA)
+  router.post('/marcar-beta-tester', verificarToken, (req, res) => {
+    db.query('UPDATE usuarios SET es_beta_tester = 1 WHERE id = ?', [req.usuario.id], (err) => {
+      if (err) {
+        console.error('Error marcando beta tester:', err);
+        return res.status(500).json({ error: 'No se pudo registrar el estado Beta Tester.' });
+      }
+      res.json({ ok: true, es_beta_tester: true });
+    });
+  });
+
+  // 📱 TOGGLE MANUAL BETA TESTER (Solo Admins / Superadmin)
+  router.put('/:id/beta-tester', verificarToken, (req, res) => {
+    if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
+      return res.status(403).json({ error: 'Solo administradores pueden modificar el estado Beta Tester.' });
+    }
+    const activo = req.body?.activo ? 1 : 0;
+    db.query('UPDATE usuarios SET es_beta_tester = ? WHERE id = ?', [activo, req.params.id], (err) => {
+      if (err) return res.status(500).json({ error: 'No se pudo actualizar.' });
+      res.json({ ok: true, es_beta_tester: Boolean(activo) });
     });
   });
 
@@ -858,7 +881,7 @@ router.get('/notificaciones', verificarToken, (req, res) => {
     repSql += `) as reputacion_neta`;
 
     const sqlPerfil = `
-      SELECT id, nombre, rol, avatar, biografia, IFNULL(club_id, 1) as club_id,
+      SELECT id, nombre, rol, avatar, biografia, IFNULL(club_id, 1) as club_id, IFNULL(es_beta_tester, 0) as es_beta_tester,
       ${honorSql},
       ${repSql}
       FROM usuarios WHERE id = ?`;
@@ -988,6 +1011,7 @@ router.get('/ranking/salon-fama', verificarToken, (req, res) => {
         nombre_completo,
         rol, 
         avatar, 
+        IFNULL(es_beta_tester, 0) as es_beta_tester,
         IFNULL(club_id, 1) as club_id,
         ${honorSql}, 
         ${repSql}

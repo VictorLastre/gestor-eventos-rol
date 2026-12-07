@@ -2,6 +2,7 @@ import Swal from 'sweetalert2';
 import { io } from 'socket.io-client';
 import { useState, useEffect } from 'react';
 import AvatarUsuario from './AvatarUsuario';
+import NombreConMarco from './NombreConMarco';
 import { fetchProtegido } from '../utils/api';
 import { obtenerRangoDM } from '../utils/rangoHonor';
 import VitrinaMedallas from './VitrinaMedallas';
@@ -200,8 +201,8 @@ function PerfilPublico({ usuarioId, volver, clubActivo }) {
                   </div>
               </div>
               <div className="flex flex-col items-center md:items-start max-w-full min-w-0">
-                <p className={`text-3xl md:text-5xl font-black tracking-tighter uppercase italic w-full truncate ${esFundador ? 'text-amber-400 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]' : 'text-white'}`} title={perfil.nombre}>
-                  {perfil.nombre}
+                <p className={`text-2xl sm:text-3xl md:text-5xl font-black tracking-tighter uppercase italic max-w-full ${esFundador ? 'text-amber-400 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]' : 'text-white'}`} title={perfil.nombre}>
+                  <NombreConMarco nombre={perfil.nombre} esBeta={Boolean(perfil.es_beta_tester)} tamano="lg" />
                 </p>
                 
                 {perfil.rol === 'superadmin' ? (

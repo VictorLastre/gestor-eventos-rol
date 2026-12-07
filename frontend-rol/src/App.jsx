@@ -81,6 +81,21 @@ function App() {
     habilitarPWAParaAdmin();
   }, []);
 
+  // ⚡ Reconocimiento automático de Pionero Beta App cuando abren desde la app instalada (Google Play / TWA)
+  useEffect(() => {
+    if (!usuarioLogueado || !appInstalada || usuarioLogueado.es_beta_tester) return;
+    fetchProtegido('/api/usuarios/marcar-beta-tester', { method: 'POST' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.es_beta_tester) {
+          const actualizado = { ...usuarioLogueado, es_beta_tester: true };
+          localStorage.setItem('usuario', JSON.stringify(actualizado));
+          setUsuarioLogueado(actualizado);
+        }
+      })
+      .catch(() => {});
+  }, [usuarioLogueado?.id, usuarioLogueado?.es_beta_tester, appInstalada]);
+
   // Cambiar vista interna y registrar paso en el historial del navegador
   const cambiarVista = (nuevaVista, metadata = {}) => {
     setVistaActual(nuevaVista);

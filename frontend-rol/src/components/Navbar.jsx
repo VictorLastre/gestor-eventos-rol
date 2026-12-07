@@ -8,6 +8,7 @@ import { io } from 'socket.io-client';
 
 // ✨ IMPORTAMOS EL NUEVO COMPONENTE DE AVATARES
 import AvatarUsuario from '../components/AvatarUsuario'; 
+import NombreConMarco from '../components/NombreConMarco';
 
 function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, clubes = [] }) {
   const [notificaciones, setNotificaciones] = useState([]);
@@ -128,33 +129,33 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
   };
 
   return (
-    <nav className="bg-zinc-950/90 border-b border-zinc-800/80 px-4 md:px-6 py-3 md:py-4 mb-6 md:mb-8 sticky top-0 z-[100] backdrop-blur-xl shadow-2xl transition-all">
+    <nav className="bg-zinc-950/90 border-b border-zinc-800/80 px-3 sm:px-4 md:px-6 py-2.5 md:py-4 mb-5 md:mb-8 sticky top-0 z-[100] backdrop-blur-xl shadow-2xl transition-all">
       {/* ✨ RESTRUCTURACIÓN RESPONSIVA MAGISTRAL ✨ */}
-      <div className="max-w-7xl mx-auto flex flex-col gap-4">
+      <div className="max-w-7xl mx-auto flex flex-col gap-2.5 md:gap-4">
         {/* ROW 1: Logo & Actions */}
-        <div className="flex items-center justify-between w-full">
+        <div className="flex items-center justify-between gap-2 w-full min-w-0">
         
         {/* LOGO (Orden 1 en todas las pantallas) */}
-        <div className="flex items-center gap-2 sm:gap-3 group cursor-pointer shrink-0" onClick={() => setVista('eventos')}>
-          <div className="relative w-10 h-10 md:w-12 md:h-12 flex items-center justify-center transition-transform duration-500 group-hover:scale-110 group-hover:rotate-6">
+        <div className="flex items-center gap-2 sm:gap-3 group cursor-pointer min-w-0 shrink" onClick={() => setVista('eventos')}>
+          <div className="relative w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 flex items-center justify-center shrink-0 transition-transform duration-500 group-hover:scale-110 group-hover:rotate-6">
               <div className="absolute inset-0 bg-emerald-500/20 blur-xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity"></div>
-              <img src={LogoSVG} alt="Logo" className="w-8 h-8 md:w-10 md:h-10 object-contain drop-shadow-[0_0_8px_rgba(16,185,129,0.3)] relative z-10" />
+              <img src={LogoSVG} alt="Logo" className="w-7 h-7 sm:w-8 sm:h-8 md:w-10 md:h-10 object-contain drop-shadow-[0_0_8px_rgba(16,185,129,0.3)] relative z-10" />
           </div>
-          <div className="flex flex-col leading-none">
-            <span className="text-base sm:text-lg md:text-xl font-black text-white uppercase tracking-tighter italic">Asociación de Rol</span>
-            <span className="text-[8px] md:text-[10px] font-black text-emerald-500 uppercase tracking-[0.3em]">{clubActivo?.id === 'todos' ? 'Multiverso' : (clubActivo?.ciudad || 'La Pampa')}</span>
+          <div className="flex flex-col leading-none min-w-0">
+            <span className="text-xs sm:text-lg md:text-xl font-black text-white uppercase tracking-tighter italic truncate">Asociación de Rol</span>
+            <span className="text-[8px] md:text-[10px] font-black text-emerald-500 uppercase tracking-[0.2em] sm:tracking-[0.3em] truncate">{clubActivo?.id === 'todos' ? 'Multiverso' : (clubActivo?.ciudad || 'La Pampa')}</span>
           </div>
         </div>
 
         {/* 🏛️ INDICADOR O SELECTOR DE COMUNIDAD */}
-        <div className="flex items-center mx-1 sm:mx-2 min-w-0">
+        <div className="flex items-center sm:mx-2 min-w-0 shrink-0">
           {(() => {
             const miSedeId = Number(usuario?.club_id || 1);
             const visitandoOtraSede = !esSuperAdmin && clubActivo?.id && clubActivo.id !== 'todos' && Number(clubActivo.id) !== miSedeId;
             return (
               <button
                 onClick={() => setMostrarSelectorClubes(true)}
-                className={`flex items-center gap-1.5 sm:gap-2.5 py-1.5 px-2.5 sm:px-3.5 rounded-xl sm:rounded-2xl transition-all shadow-md group cursor-pointer min-w-0 border ${
+                className={`flex items-center gap-1 sm:gap-2.5 p-1.5 sm:py-1.5 sm:px-3.5 rounded-xl sm:rounded-2xl transition-all shadow-md group cursor-pointer min-w-0 border ${
                   esSuperAdmin
                     ? 'bg-purple-950/40 hover:bg-purple-900/50 border-purple-500/40 hover:border-purple-400'
                     : visitandoOtraSede
@@ -172,7 +173,7 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
                 }`}>
                   <span className="text-xs sm:text-sm">{clubActivo?.id === 'todos' ? '🌐' : visitandoOtraSede ? '🧳' : '🏛️'}</span>
                 </div>
-                <div className="flex flex-col text-left overflow-hidden min-w-0 max-w-[90px] xs:max-w-[130px] sm:max-w-[180px] md:max-w-[220px]">
+                <div className="hidden sm:flex flex-col text-left overflow-hidden min-w-0 sm:max-w-[160px] md:max-w-[220px]">
                   <div className="flex items-center gap-1">
                     <span className={`text-[7px] sm:text-[8px] font-black uppercase tracking-widest leading-none truncate ${
                       esSuperAdmin ? 'text-purple-300' : visitandoOtraSede ? 'text-amber-300' : 'text-emerald-400'
@@ -192,12 +193,12 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
         </div>
         
         {/* ACCIONES DE USUARIO: Campana, Perfil, Salir (Orden 2 en móvil, Orden 3 en escritorio) */}
-        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 md:gap-4 shrink-0">
           
           <div className="relative" ref={dropdownRef}>
             <button 
               onClick={() => setMostrarCampana(!mostrarCampana)}
-              className={`w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl flex items-center justify-center text-lg md:text-xl transition-all border shadow-lg relative outline-none shrink-0 ${
+              className={`w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl flex items-center justify-center text-base sm:text-lg md:text-xl transition-all border shadow-lg relative outline-none shrink-0 ${
                 notificaciones.length > 0 
                 ? 'bg-zinc-900 border-red-500/30 text-white hover:border-red-500/60 hover:bg-zinc-800' 
                 : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-white hover:border-zinc-700'
@@ -268,7 +269,7 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
             
             <div className="text-right hidden sm:flex flex-col justify-center">
               <p className={`text-xs md:text-sm font-black leading-none mb-1 tracking-tight uppercase italic ${esFundador ? 'text-amber-400 drop-shadow-[0_0_5px_rgba(251,191,36,0.5)]' : 'text-zinc-200'}`}>
-                {usuario?.nombre}
+                <NombreConMarco nombre={usuario?.nombre} esBeta={Boolean(usuario?.es_beta_tester)} tamano="sm" />
               </p>
               <div className="flex gap-2 justify-end items-center">
                 <p className={`text-[8px] md:text-[9px] font-black uppercase tracking-[0.2em] ${esFundador ? 'text-amber-600' : 'text-zinc-500'}`}>
@@ -280,10 +281,10 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
           
           <button 
             onClick={confirmarCierreSesion}
-            className="group bg-zinc-900 hover:bg-red-500 border border-zinc-800 hover:border-red-500 w-10 h-10 md:w-12 md:h-12 flex items-center justify-center rounded-xl md:rounded-2xl transition-all shadow-lg outline-none shrink-0"
+            className="group bg-zinc-900 hover:bg-red-500 border border-zinc-800 hover:border-red-500 w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 flex items-center justify-center rounded-xl md:rounded-2xl transition-all shadow-lg outline-none shrink-0"
             title="Abandonar la Taberna"
           >
-            <span className="text-lg md:text-xl grayscale group-hover:grayscale-0 transition-all">🚪</span>
+            <span className="text-base sm:text-lg md:text-xl grayscale group-hover:grayscale-0 transition-all">🚪</span>
           </button>
         </div>
 
@@ -291,48 +292,48 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
 
 
 
-        {/* NAVEGACIÓN PRINCIPAL (Orden 3 en móvil enviándolo abajo al 100%, Orden 2 en escritorio) */}
-        <div className="w-full flex overflow-x-auto scrollbar-hide justify-start sm:justify-center pb-1">
-          <div className="flex flex-nowrap justify-center gap-1 sm:gap-2 bg-zinc-900/50 p-1 md:p-1.5 rounded-xl md:rounded-2xl border border-zinc-800/50 min-w-max">
+        {/* NAVEGACIÓN PRINCIPAL (En móvil se acomoda en grilla/wrap sin cortarse a la derecha) */}
+        <div className="w-full flex justify-center">
+          <div className="flex flex-wrap justify-center gap-1 sm:gap-2 bg-zinc-900/50 p-1 md:p-1.5 rounded-xl md:rounded-2xl border border-zinc-800/50 w-full sm:w-auto">
             <button 
               onClick={() => setVista('eventos')}
-              className="text-[10px] md:text-xs font-black uppercase tracking-widest text-zinc-400 hover:text-white transition-all py-2.5 md:py-3 px-4 md:px-6 rounded-lg md:rounded-xl hover:bg-zinc-800 focus:outline-none flex items-center gap-1.5 md:gap-2 whitespace-nowrap"
+              className="text-[10px] md:text-xs font-black uppercase tracking-wider md:tracking-widest text-zinc-400 hover:text-white transition-all py-2 md:py-3 px-2.5 sm:px-4 md:px-6 rounded-lg md:rounded-xl hover:bg-zinc-800 focus:outline-none flex items-center gap-1 md:gap-2 whitespace-nowrap"
             >
-              <span className="text-base md:text-lg">📅</span> Tablón
+              <span className="text-sm md:text-lg">📅</span> Tablón
             </button>
             <button 
               onClick={() => setVista('mis-cronicas')}
-              className="text-[10px] md:text-xs font-black uppercase tracking-widest text-zinc-400 hover:text-white transition-all py-2.5 md:py-3 px-4 md:px-6 rounded-lg md:rounded-xl hover:bg-zinc-800 focus:outline-none flex items-center gap-1.5 md:gap-2 whitespace-nowrap"
+              className="text-[10px] md:text-xs font-black uppercase tracking-wider md:tracking-widest text-zinc-400 hover:text-white transition-all py-2 md:py-3 px-2.5 sm:px-4 md:px-6 rounded-lg md:rounded-xl hover:bg-zinc-800 focus:outline-none flex items-center gap-1 md:gap-2 whitespace-nowrap"
             >
-              <span className="text-base md:text-lg">📖</span> Mi Diario
+              <span className="text-sm md:text-lg">📖</span> Mi Diario
             </button>
               <button 
                 onClick={() => setVista('salon-fama')}
-                className="text-[10px] md:text-xs font-black uppercase tracking-widest text-amber-400 hover:text-white transition-all py-2.5 md:py-3 px-4 md:px-6 rounded-lg md:rounded-xl hover:bg-zinc-800 focus:outline-none flex items-center gap-1.5 md:gap-2 whitespace-nowrap"
+                className="text-[10px] md:text-xs font-black uppercase tracking-wider md:tracking-widest text-amber-400 hover:text-white transition-all py-2 md:py-3 px-2.5 sm:px-4 md:px-6 rounded-lg md:rounded-xl hover:bg-zinc-800 focus:outline-none flex items-center gap-1 md:gap-2 whitespace-nowrap"
               >
-                <span className="text-base md:text-lg">🏆</span> Salón de la Fama
+                <span className="text-sm md:text-lg">🏆</span> Salón de la Fama
               </button>
             {(esSuperAdmin || (esAdmin && (!clubActivo?.id || Number(clubActivo.id) === Number(usuario?.club_id || 1)))) && (
               <>
                 {!esAppInstalada() && (!clubActivo || clubActivo.id === 1) && (
                   <button 
                     onClick={() => setVista('cripta')}
-                    className="text-[10px] md:text-xs font-black uppercase tracking-widest text-emerald-400 hover:text-white transition-all py-2.5 md:py-3 px-4 md:px-6 rounded-lg md:rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-600 focus:outline-none flex items-center gap-1.5 md:gap-2 whitespace-nowrap"
+                    className="text-[10px] md:text-xs font-black uppercase tracking-wider md:tracking-widest text-emerald-400 hover:text-white transition-all py-2 md:py-3 px-2.5 sm:px-4 md:px-6 rounded-lg md:rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-600 focus:outline-none flex items-center gap-1 md:gap-2 whitespace-nowrap"
                   >
-                    <span className="text-base md:text-lg">💀</span> Cripta (Beta)
+                    <span className="text-sm md:text-lg">💀</span> Cripta (Beta)
                   </button>
                 )}
                 <button 
                   onClick={() => setVista('admin')}
-                  className="text-[10px] md:text-xs font-black uppercase tracking-widest text-purple-400 hover:text-white transition-all py-2.5 md:py-3 px-4 md:px-6 rounded-lg md:rounded-xl bg-purple-500/10 border border-purple-500/20 hover:bg-purple-600 focus:outline-none flex items-center gap-1.5 md:gap-2 whitespace-nowrap"
+                  className="text-[10px] md:text-xs font-black uppercase tracking-wider md:tracking-widest text-purple-400 hover:text-white transition-all py-2 md:py-3 px-2.5 sm:px-4 md:px-6 rounded-lg md:rounded-xl bg-purple-500/10 border border-purple-500/20 hover:bg-purple-600 focus:outline-none flex items-center gap-1 md:gap-2 whitespace-nowrap"
                 >
-                  <span className="text-base md:text-lg">👑</span> Mando
+                  <span className="text-sm md:text-lg">👑</span> Mando
                 </button>
                 <button 
                   onClick={() => setVista('buzon')}
-                  className="relative text-[10px] md:text-xs font-black uppercase tracking-widest text-indigo-400 hover:text-white transition-all py-2.5 md:py-3 px-4 md:px-6 rounded-lg md:rounded-xl bg-indigo-500/10 border border-indigo-500/20 hover:bg-indigo-600 focus:outline-none flex items-center gap-1.5 md:gap-2 whitespace-nowrap"
+                  className="relative text-[10px] md:text-xs font-black uppercase tracking-wider md:tracking-widest text-indigo-400 hover:text-white transition-all py-2 md:py-3 px-2.5 sm:px-4 md:px-6 rounded-lg md:rounded-xl bg-indigo-500/10 border border-indigo-500/20 hover:bg-indigo-600 focus:outline-none flex items-center gap-1 md:gap-2 whitespace-nowrap"
                 >
-                  <span className="text-base md:text-lg">📬</span> Buzón
+                  <span className="text-sm md:text-lg">📬</span> Buzón
                   {noLeidosBuzon > 0 && (
                     <span className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 text-white text-[10px] flex items-center justify-center rounded-full shadow-[0_0_10px_rgba(239,68,68,0.8)] border-2 border-zinc-950 animate-pulse font-bold">
                       {noLeidosBuzon}

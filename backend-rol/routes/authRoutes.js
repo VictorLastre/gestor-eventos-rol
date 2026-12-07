@@ -337,6 +337,7 @@ router.post('/login', authLimiter, async (req, res) => {
         email: usuario.email,
         club_id: usuario.club_id_seguro || 1,
         avatar: usuario.avatar || 'guerrero',
+        es_beta_tester: Boolean(usuario.es_beta_tester),
         telegram_chat_id: usuario.telegram_chat_id,
         fecha_nacimiento: usuario.fecha_nacimiento_formateada || null,
         edad: usuario.edad_calculada !== null && usuario.edad_calculada !== undefined ? usuario.edad_calculada : null

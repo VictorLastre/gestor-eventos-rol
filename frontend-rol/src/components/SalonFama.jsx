@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import AvatarUsuario from './AvatarUsuario';
+import NombreConMarco from './NombreConMarco';
 import { io } from 'socket.io-client';
 import { fetchProtegido } from '../utils/api';
 
@@ -64,26 +65,26 @@ function SalonFama({ cambiarVista, clubActivo }) {
         </div>
 
         {/* PESTAÑAS */}
-        <div className="flex justify-center gap-4 mb-8">
+        <div className="grid grid-cols-2 sm:flex sm:justify-center gap-2 sm:gap-4 mb-8 w-full max-w-md sm:max-w-none mx-auto">
           <button
             onClick={() => setPestanaActiva('masters')}
-            className={`flex items-center gap-2 px-6 py-3 font-black text-xs md:text-sm uppercase tracking-[0.2em] transition-all rounded-2xl ${
+            className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-2.5 sm:py-3 font-black text-[11px] sm:text-xs md:text-sm uppercase tracking-wider sm:tracking-[0.2em] transition-all rounded-2xl ${
               pestanaActiva === 'masters'
                 ? 'bg-amber-600 text-white shadow-[0_0_20px_rgba(217,119,6,0.4)]'
-                : 'text-zinc-500 hover:bg-zinc-900 border border-transparent hover:border-zinc-800'
+                : 'text-zinc-500 hover:bg-zinc-900 border border-zinc-800/60 sm:border-transparent hover:border-zinc-800'
             }`}
           >
-            <span className="text-xl">🧙‍♂️</span> Maestros
+            <span className="text-base sm:text-xl">🧙‍♂️</span> Maestros
           </button>
           <button
             onClick={() => setPestanaActiva('jugadores')}
-            className={`flex items-center gap-2 px-6 py-3 font-black text-xs md:text-sm uppercase tracking-[0.2em] transition-all rounded-2xl ${
+            className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-2.5 sm:py-3 font-black text-[11px] sm:text-xs md:text-sm uppercase tracking-wider sm:tracking-[0.2em] transition-all rounded-2xl ${
               pestanaActiva === 'jugadores'
                 ? 'bg-emerald-600 text-white shadow-[0_0_20px_rgba(5,150,105,0.4)]'
-                : 'text-zinc-500 hover:bg-zinc-900 border border-transparent hover:border-zinc-800'
+                : 'text-zinc-500 hover:bg-zinc-900 border border-zinc-800/60 sm:border-transparent hover:border-zinc-800'
             }`}
           >
-            <span className="text-xl">🛡️</span> Aventureros
+            <span className="text-base sm:text-xl">🛡️</span> Aventureros
           </button>
         </div>
 
@@ -133,23 +134,23 @@ function SalonFama({ cambiarVista, clubActivo }) {
                         {renderAvatar(master)}
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-white font-black uppercase tracking-widest text-xs sm:text-sm md:text-base group-hover:text-amber-400 transition-colors truncate">
-                          {master.nombre}
+                        <h3 className="text-white font-black uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm md:text-base group-hover:text-amber-400 transition-colors truncate">
+                          <NombreConMarco nombre={master.nombre} esBeta={Boolean(master.es_beta_tester)} tamano="sm" />
                         </h3>
                         {master.nombre_completo && (
-                          <p className="text-[10px] text-zinc-500 font-bold tracking-wider truncate">
+                          <p className="text-[10px] text-zinc-500 font-bold tracking-wider truncate mt-0.5">
                             {master.nombre_completo}
                           </p>
                         )}
-                        <p className="text-xs text-amber-500/80 font-bold tracking-widest mt-1">
+                        <p className="text-[11px] sm:text-xs text-amber-500/80 font-bold tracking-widest mt-1">
                           Dungeon Master
                         </p>
                       </div>
                     </div>
                     
-                    <div className="text-right">
-                      <div className="text-xs text-zinc-500 font-bold uppercase tracking-widest mb-1">Honor Total</div>
-                      <div className={`text-xl md:text-2xl font-black flex items-center gap-2 justify-end ${master.honor_total >= 0 ? 'text-amber-500' : 'text-red-500'}`}>
+                    <div className="text-right shrink-0 pl-2">
+                      <div className="text-[10px] sm:text-xs text-zinc-500 font-bold uppercase tracking-wider sm:tracking-widest mb-1">Honor</div>
+                      <div className={`text-lg sm:text-xl md:text-2xl font-black flex items-center gap-1 sm:gap-2 justify-end ${master.honor_total >= 0 ? 'text-amber-500' : 'text-red-500'}`}>
                           {master.honor_total > 0 ? '+' : ''}{master.honor_total} <span>{master.honor_total >= 0 ? '🔥' : '💀'}</span>
                         </div>
                     </div>
@@ -178,23 +179,23 @@ function SalonFama({ cambiarVista, clubActivo }) {
                         {renderAvatar(jugador)}
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-white font-black uppercase tracking-widest text-xs sm:text-sm md:text-base group-hover:text-emerald-400 transition-colors truncate">
-                          {jugador.nombre}
+                        <h3 className="text-white font-black uppercase tracking-wider sm:tracking-widest text-xs sm:text-sm md:text-base group-hover:text-emerald-400 transition-colors truncate">
+                          <NombreConMarco nombre={jugador.nombre} esBeta={Boolean(jugador.es_beta_tester)} tamano="sm" />
                         </h3>
                         {jugador.nombre_completo && (
-                          <p className="text-[10px] text-zinc-500 font-bold tracking-wider truncate">
+                          <p className="text-[10px] text-zinc-500 font-bold tracking-wider truncate mt-0.5">
                             {jugador.nombre_completo}
                           </p>
                         )}
-                        <p className="text-xs text-zinc-500 font-bold tracking-widest mt-1">
+                        <p className="text-[11px] sm:text-xs text-zinc-500 font-bold tracking-widest mt-1">
                           {jugador.rol === 'aventurero' ? 'Aventurero Novato' : 'Héroe Consagrado'}
                         </p>
                       </div>
                     </div>
                     
-                    <div className="text-right">
-                      <div className="text-xs text-zinc-500 font-bold uppercase tracking-widest mb-1">Reputación</div>
-                      <div className={`text-xl md:text-2xl font-black flex items-center gap-2 justify-end ${jugador.reputacion_neta >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
+                    <div className="text-right shrink-0 pl-2">
+                      <div className="text-[10px] sm:text-xs text-zinc-500 font-bold uppercase tracking-wider sm:tracking-widest mb-1">Reputación</div>
+                      <div className={`text-lg sm:text-xl md:text-2xl font-black flex items-center gap-1 sm:gap-2 justify-end ${jugador.reputacion_neta >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
                         {jugador.reputacion_neta > 0 ? '+' : ''}{jugador.reputacion_neta} 
                         <span>{jugador.reputacion_neta >= 0 ? '🌟' : '☠️'}</span>
                       </div>

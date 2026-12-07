@@ -49,10 +49,10 @@ const BuzonFlotante = ({ clubActivo }) => {
       {/* Botón Flotante */}
       <button 
         onClick={() => setAbierto(true)}
-        className="fixed bottom-6 right-6 z-50 bg-indigo-600 hover:bg-indigo-500 text-white rounded-full p-4 shadow-lg shadow-indigo-500/30 transition-all hover:scale-110 flex items-center justify-center group"
+        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 bg-indigo-600 hover:bg-indigo-500 text-white rounded-full p-3 sm:p-4 shadow-lg shadow-indigo-500/30 transition-all hover:scale-110 flex items-center justify-center group"
         title="Buzón de Dudas y Sugerencias"
       >
-        <span className="text-2xl">📬</span>
+        <span className="text-xl sm:text-2xl">📬</span>
         <span className="max-w-0 overflow-hidden group-hover:max-w-xs transition-all duration-500 ease-in-out whitespace-nowrap group-hover:ml-2 font-bold tracking-widest text-sm">
           BUZÓN ANÓNIMO
         </span>

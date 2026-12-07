@@ -1253,7 +1253,7 @@ function Eventos({ setVista, mesaActivaId, setMesaActivaId, clubActivo, setClubA
                 </span>
               )}
             </div>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-white uppercase italic tracking-tighter truncate mt-1">
+            <h2 className="text-lg sm:text-3xl md:text-4xl font-black text-white uppercase italic tracking-tighter leading-tight break-words mt-1">
               {clubActivo ? clubActivo.nombre : 'Asociación de Rol La Pampa'}
             </h2>
             <p className="text-xs sm:text-sm text-zinc-400 font-bold flex items-center gap-2 mt-1">

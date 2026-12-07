@@ -13,6 +13,7 @@ import {
 } from '../utils/pwa';
 import { io } from 'socket.io-client';
 import AvatarUsuario from './AvatarUsuario';
+import NombreConMarco from './NombreConMarco';
 import { obtenerRangoDM } from '../utils/rangoHonor';
 // ✨ Importamos el componente de la solicitud de DM
 import SolicitudDM from './SolicitudDM';
@@ -342,13 +343,13 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
       .then(datosUsuario => {
          // Verificamos si cambió algo importante (rol, telegram, etc)
          const cambioRol = datosUsuario.rol !== usuarioGuardado.rol;
-         const cambioTelegram = datosUsuario.telegram_chat_id !== usuarioGuardado.telegram_chat_id;
+         const cambioBeta = Boolean(datosUsuario.es_beta_tester) !== Boolean(usuarioGuardado.es_beta_tester);
          
-         if(cambioRol || cambioTelegram || !usuarioGuardado.telegram_chat_id) {
+         if(cambioRol || cambioBeta) {
             const nuevoUsuario = { 
               ...usuarioGuardado, 
               rol: datosUsuario.rol, 
-              telegram_chat_id: datosUsuario.telegram_chat_id,
+              es_beta_tester: Boolean(datosUsuario.es_beta_tester),
               solicitudDmPendiente: false 
             };
             localStorage.setItem('usuario', JSON.stringify(nuevoUsuario));
@@ -735,7 +736,9 @@ function MisCronicas({ alActualizarUsuario, clubActivo }) {
                     </div>
                 </div>
                 <div className="flex flex-col items-center md:items-start max-w-full min-w-0">
-                  <p className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tighter uppercase italic w-full truncate" title={perfil.nombre}>{perfil.nombre}</p>
+                  <p className="text-2xl sm:text-4xl md:text-5xl font-black text-white tracking-tighter uppercase italic max-w-full" title={perfil.nombre}>
+                    <NombreConMarco nombre={perfil.nombre} esBeta={Boolean(usuarioGuardado?.es_beta_tester)} tamano="lg" />
+                  </p>
                   
                   {perfil.nombre_completo && (
                     <p className="text-zinc-400 font-bold text-xs sm:text-sm tracking-wide mb-2 flex items-center justify-center md:justify-start gap-2 w-full truncate">
