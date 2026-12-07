@@ -874,12 +874,12 @@ function Partida(props) {
                 {(() => {
                   const valorBadge = esJuegoMesa ? props.dm_reputacion_neta : props.dm_honor_votos;
                   return (
-                    <p className="text-xs sm:text-sm text-zinc-200 font-bold truncate group-hover:text-emerald-400 transition-colors flex items-center gap-1 min-w-0 max-w-full">
-                      <NombreConMarco nombre={props.dmNombre || props.dungeon_master_nombre || 'Desconocido'} esBeta={Boolean(props.dm_es_beta_tester)} tamano="xs" />
+                    <p className="text-xs sm:text-sm text-zinc-200 font-bold group-hover:text-emerald-400 transition-colors flex items-center gap-1 min-w-0 max-w-full">
+                      <NombreConMarco nombre={props.dmNombre || props.dungeon_master_nombre || 'Desconocido'} esBeta={Boolean(props.dm_es_beta_tester)} tamano="xs" mostrarInsignia={false} />
                       {valorBadge !== undefined && valorBadge !== 0 && (
                         <span
                           title={esJuegoMesa ? 'Reputación como jugador' : 'Honor DM'}
-                          className={`ml-1 px-1.5 py-0.5 rounded-md text-[8px] border ${
+                          className={`shrink-0 ml-1 px-1.5 py-0.5 rounded-md text-[8px] border ${
                             valorBadge > 0
                               ? (esJuegoMesa ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50' : 'bg-amber-500/20 text-amber-400 border-amber-500/50')
                               : 'bg-red-500/20 text-red-400 border-red-500/50'

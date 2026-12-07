@@ -241,3 +241,23 @@ body {
   min-width: 0;
   background: linear-gradient(135deg, rgba(9, 13, 24, 0.96), rgba(15, 23, 42, 0.94));
 }
+
+/* ✨ Desplazamiento suave automático para nombres largos que no entran en su contenedor */
+@keyframes nombre-marquee-pingpong {
+  0%, 18% {
+    transform: translateX(0);
+  }
+  58%, 78% {
+    transform: translateX(var(--marquee-dist, 0px));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.nombre-marquee-activo {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform;
+  animation: nombre-marquee-pingpong var(--marquee-dur, 7s) ease-in-out infinite;
+}
