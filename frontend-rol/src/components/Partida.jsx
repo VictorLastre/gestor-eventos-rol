@@ -6,6 +6,7 @@ import { io } from 'socket.io-client';
 import { obtenerRangoDM } from '../utils/rangoHonor';
 import EvaluarMesaModal from './EvaluarMesaModal';
 import { obtenerPortadaSistema } from '../utils/portadasSistemas';
+import NombreConMarco from './NombreConMarco';
 
 const CONFIG_TEMAS = {
   "Fantasía Medieval": { color: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/30", hoverBorder: "hover:border-amber-500/30", hoverText: "group-hover:text-amber-400", icon: "🏰" },
@@ -873,8 +874,8 @@ function Partida(props) {
                 {(() => {
                   const valorBadge = esJuegoMesa ? props.dm_reputacion_neta : props.dm_honor_votos;
                   return (
-                    <p className="text-xs sm:text-sm text-zinc-200 font-bold truncate group-hover:text-emerald-400 transition-colors flex items-center gap-1">
-                      {props.dmNombre || props.dungeon_master_nombre || 'Desconocido'}
+                    <p className="text-xs sm:text-sm text-zinc-200 font-bold truncate group-hover:text-emerald-400 transition-colors flex items-center gap-1 min-w-0 max-w-full">
+                      <NombreConMarco nombre={props.dmNombre || props.dungeon_master_nombre || 'Desconocido'} esBeta={Boolean(props.dm_es_beta_tester)} tamano="xs" />
                       {valorBadge !== undefined && valorBadge !== 0 && (
                         <span
                           title={esJuegoMesa ? 'Reputación como jugador' : 'Honor DM'}
@@ -1295,11 +1296,11 @@ function Partida(props) {
                     <div className="flex items-center gap-2 flex-wrap min-w-0">
                         <div className="relative group/dm inline-block">
                           <p 
-                            className="text-xl text-zinc-200 font-black truncate flex items-center gap-2 cursor-pointer hover:text-emerald-400 transition-colors" 
+                            className="text-lg sm:text-xl text-zinc-200 font-black truncate flex items-center gap-2 cursor-pointer hover:text-emerald-400 transition-colors max-w-full" 
                             title={soyAdmin && props.dm_nombre_completo ? `Nombre real: ${props.dm_nombre_completo}` : undefined}
                             onClick={() => { if (props.eventoEsPasado && (anotado || soyElMaster)) { setMostrarEvaluar(true); } else if (props.setVista) { props.setVista(`perfil:${props.dungeon_master_id}`, { partidaId: props.id }); setModalAbierto(false); } }}
                           >
-                            {props.dmNombre || props.dungeon_master_nombre} {(() => {
+                            <NombreConMarco nombre={props.dmNombre || props.dungeon_master_nombre} esBeta={Boolean(props.dm_es_beta_tester)} tamano="sm" /> {(() => {
                               const valorBadge = esJuegoMesa ? props.dm_reputacion_neta : props.dm_honor_votos;
                               return valorBadge !== undefined && valorBadge !== 0 && (
                                 <span
@@ -1427,7 +1428,7 @@ function Partida(props) {
                               title={esPendiente ? "Aventurero pendiente de confirmar su lugar" : (soyElMaster || soyAdmin ? `Nombre real: ${nombreRealJugador}` : "Ver Perfil")}
                             >
                               <span className="text-base">{iconoRol}</span> 
-                              {jugador.nombre}
+                              <NombreConMarco nombre={jugador.nombre} esBeta={Boolean(jugador.es_beta_tester)} tamano="xs" />
                               {Boolean(jugador.es_visitante) && (
                                 <span
                                   className="text-[8px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded ml-1"

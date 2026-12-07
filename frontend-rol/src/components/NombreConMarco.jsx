@@ -20,18 +20,21 @@ export default function NombreConMarco({
   }
 
   const radioExterno = {
+    xs: 'rounded-[8px]',
     sm: 'rounded-[10px]',
     md: 'rounded-[14px]',
     lg: 'rounded-[18px]',
   };
 
   const estilosInterno = {
+    xs: 'rounded-[6px] px-1.5 py-0.5 gap-1',
     sm: 'rounded-[8px] px-2 py-0.5 gap-1.5',
     md: 'rounded-[12px] px-2.5 py-1 gap-2',
     lg: 'rounded-[16px] px-3.5 py-1.5 gap-2.5',
   };
 
   const estiloPill = {
+    xs: 'text-[7px] px-1 py-0.5',
     sm: 'text-[8px] px-1.5 py-0.5',
     md: 'text-[9px] px-2 py-0.5',
     lg: 'text-[10px] sm:text-xs px-2.5 py-1',

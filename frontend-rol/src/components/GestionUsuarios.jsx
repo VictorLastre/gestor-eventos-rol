@@ -5,6 +5,7 @@ import CertificadoBase from '../assets/CertificadoBase.png';
 import { io } from 'socket.io-client';
 // ✨ IMPORTAMOS EL NUEVO COMPONENTE DE AVATARES
 import AvatarUsuario from '../components/AvatarUsuario';
+import NombreConMarco from './NombreConMarco';
 
 function GestionUsuarios({ setVista, clubActivo }) {
   const usuarioLogueado = JSON.parse(localStorage.getItem('usuario')) || {};
@@ -403,7 +404,7 @@ function GestionUsuarios({ setVista, clubActivo }) {
                           </span>
                           <div className="min-w-0">
                             <p className="font-black text-zinc-200 uppercase italic tracking-tight flex flex-wrap items-center gap-1 md:gap-2">
-                              <span className="truncate">{user.nombre}</span>
+                              <NombreConMarco nombre={user.nombre} esBeta={Boolean(user.es_beta_tester)} tamano="xs" className="truncate" />
                               {user.nombre_completo && <span className="text-[9px] md:text-[10px] text-emerald-500/50 not-italic font-bold tracking-widest border-l border-zinc-800 pl-1 md:pl-2 whitespace-nowrap">{user.nombre_completo.toUpperCase()}</span>}
                             </p>
                             <p className="text-[9px] md:text-[10px] text-zinc-600 font-mono lowercase truncate">{user.email}</p>

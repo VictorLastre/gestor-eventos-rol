@@ -269,7 +269,7 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
             
             <div className="text-right hidden sm:flex flex-col justify-center">
               <p className={`text-xs md:text-sm font-black leading-none mb-1 tracking-tight uppercase italic ${esFundador ? 'text-amber-400 drop-shadow-[0_0_5px_rgba(251,191,36,0.5)]' : 'text-zinc-200'}`}>
-                <NombreConMarco nombre={usuario?.nombre} esBeta={Boolean(usuario?.es_beta_tester)} tamano="sm" />
+                <NombreConMarco nombre={usuario?.nombre} esBeta={Boolean(usuario?.es_beta_tester)} tamano="xs" />
               </p>
               <div className="flex gap-2 justify-end items-center">
                 <p className={`text-[8px] md:text-[9px] font-black uppercase tracking-[0.2em] ${esFundador ? 'text-amber-600' : 'text-zinc-500'}`}>

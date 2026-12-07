@@ -568,6 +568,7 @@ router.put('/:id/asistencia', verificarToken, async (req, res) => {
 router.get('/:id/jugadores', verificarToken, (req, res) => {
   const sql = `
     SELECT u.id, u.nombre, u.nombre_completo, u.email, u.rol,
+           IFNULL(u.es_beta_tester, 0) AS es_beta_tester,
            IFNULL(u.club_id, 1) AS club_id,
            c.nombre AS club_nombre,
            (IFNULL(u.club_id, 1) != IFNULL(e.club_id, 1)) AS es_visitante,

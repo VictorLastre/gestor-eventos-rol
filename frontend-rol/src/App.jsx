@@ -495,11 +495,13 @@ function App() {
 
           const datos = await res.json();
 
+          const cambioBeta = Boolean(datos.es_beta_tester) !== Boolean(usuarioLogueado.es_beta_tester);
+
           if (datos.fecha_nacimiento) {
 
-            if (!usuarioLogueado.fecha_nacimiento || usuarioLogueado.fecha_nacimiento !== datos.fecha_nacimiento) {
+            if (!usuarioLogueado.fecha_nacimiento || usuarioLogueado.fecha_nacimiento !== datos.fecha_nacimiento || cambioBeta) {
 
-              const uActualizado = { ...usuarioLogueado, fecha_nacimiento: datos.fecha_nacimiento, edad: datos.edad };
+              const uActualizado = { ...usuarioLogueado, fecha_nacimiento: datos.fecha_nacimiento, edad: datos.edad, es_beta_tester: Boolean(datos.es_beta_tester) };
 
               localStorage.setItem('usuario', JSON.stringify(uActualizado));
 
@@ -508,6 +510,16 @@ function App() {
             }
 
           } else {
+
+            if (cambioBeta) {
+
+              const uActualizado = { ...usuarioLogueado, es_beta_tester: Boolean(datos.es_beta_tester) };
+
+              localStorage.setItem('usuario', JSON.stringify(uActualizado));
+
+              setUsuarioLogueado(uActualizado);
+
+            }
 
             pedirFechaNacimiento(usuarioLogueado);
 
