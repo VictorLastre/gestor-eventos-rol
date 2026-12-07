@@ -164,3 +164,80 @@ body {
   padding: 0.65rem 1.4rem !important;
   transition: all 0.2s ease !important;
 }
+
+/* ========================================================
+   ⚡ MARCO ELÉCTRICO ANIMADO — PIONEROS BETA APP
+   ======================================================== */
+@keyframes beta-electric-spin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes beta-electric-pulse {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(34, 211, 238, 0.45), 0 0 22px rgba(99, 102, 241, 0.25);
+  }
+  20% {
+    box-shadow: 0 0 16px rgba(103, 232, 249, 0.8), 0 0 30px rgba(139, 92, 246, 0.45);
+  }
+  35% {
+    box-shadow: 0 0 8px rgba(34, 211, 238, 0.35), 0 0 16px rgba(99, 102, 241, 0.2);
+  }
+  55% {
+    box-shadow: 0 0 20px rgba(34, 211, 238, 0.85), 0 0 34px rgba(168, 85, 247, 0.5);
+  }
+  75% {
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.5), 0 0 24px rgba(99, 102, 241, 0.3);
+  }
+}
+
+.beta-electric-frame {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  overflow: hidden;
+  isolation: isolate;
+  animation: beta-electric-pulse 2.4s ease-in-out infinite;
+}
+
+.beta-electric-frame::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 240%;
+  aspect-ratio: 1 / 1;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(34, 211, 238, 0.15) 20deg,
+    #22d3ee 42deg,
+    #ffffff 50deg,
+    #818cf8 62deg,
+    transparent 95deg,
+    transparent 180deg,
+    rgba(168, 85, 247, 0.2) 200deg,
+    #38bdf8 222deg,
+    #e0f2fe 230deg,
+    #a855f7 244deg,
+    transparent 280deg
+  );
+  animation: beta-electric-spin 2.2s linear infinite;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.beta-electric-inner {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  background: linear-gradient(135deg, rgba(9, 13, 24, 0.96), rgba(15, 23, 42, 0.94));
+}
