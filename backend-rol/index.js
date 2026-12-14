@@ -102,6 +102,7 @@ const clubesRoutes = require('./routes/clubesRoutes');
 const talleresRoutes = require('./routes/talleresRoutes');
 const pushRoutes = require('./routes/pushRoutes');
 const lugaresRoutes = require('./routes/lugaresRoutes');
+const { router: canalesRoutes, asegurarTablasCanales } = require('./routes/canalesRoutes');
 
 // ✨ RUTAS DEL BACKEND ✨
 app.use('/api', authRoutes); 
@@ -117,6 +118,7 @@ app.use('/api/clubes', clubesRoutes);
 app.use('/api/talleres', talleresRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/lugares', lugaresRoutes);
+app.use('/api/canales', canalesRoutes);
 
 // ✨ SERVIR EL FRONTEND DE VITE ✨
 // Le decimos a Express que busque los archivos visuales en tu carpeta 'public'
@@ -178,6 +180,7 @@ asegurarMultiClub();
 
 const { asegurarTablasPush } = require('./utils/push');
 asegurarTablasPush();
+asegurarTablasCanales();
 
 const iniciarCronAvisos = require('./cron/avisosSemanales');
 iniciarCronAvisos();

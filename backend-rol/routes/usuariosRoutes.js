@@ -342,10 +342,24 @@ router.get('/retratos-ocupados', verificarToken, async (req, res) => {
   }
 });
 
+const { validarNombreUsuario } = require('../utils/validarNombreUsuario');
+
 // ✨ ACTUALIZAR PERFIL (Con registro en bitácora)
 router.put('/perfil', verificarToken, async (req, res) => {
   const { nombre, nombre_completo, email, password, avatar, telegram_chat_id, biografia, fecha_nacimiento } = req.body;
   const idUsuario = req.usuario.id;
+
+  // 🛡️ Moderación de apodo y nombre real también al editar perfil
+  const checkAlias = validarNombreUsuario(nombre, 'El nombre de héroe');
+  if (!checkAlias.valido) {
+    return res.status(400).json({ error: checkAlias.motivo });
+  }
+  if (nombre_completo && String(nombre_completo).trim() !== '') {
+    const checkReal = validarNombreUsuario(nombre_completo, 'El nombre y apellido');
+    if (!checkReal.valido) {
+      return res.status(400).json({ error: checkReal.motivo });
+    }
+  }
 
   try {
     // 🛡️ REGLA: Los usuarios que no son administradores no pueden cambiar su imagen de perfil

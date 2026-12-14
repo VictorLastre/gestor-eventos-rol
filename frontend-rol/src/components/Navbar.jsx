@@ -14,6 +14,7 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
   const [notificaciones, setNotificaciones] = useState([]);
   const [mostrarCampana, setMostrarCampana] = useState(false);
   const [noLeidosBuzon, setNoLeidosBuzon] = useState(0);
+  const [pendientesCanalBeta, setPendientesCanalBeta] = useState(0);
   const dropdownRef = useRef(null);
   const [mostrarSelectorClubes, setMostrarSelectorClubes] = useState(false); 
 
@@ -49,9 +50,23 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
     }
   };
 
+  const cargarPendientesCanalBeta = () => {
+    if (usuario && (usuario.es_beta_tester || esAdmin)) {
+      fetchProtegido('/api/canales/beta-testers/pendientes')
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+          if (data && typeof data.pendientes === 'number') {
+            setPendientesCanalBeta(data.pendientes);
+          }
+        })
+        .catch(() => {});
+    }
+  };
+
   useEffect(() => {
     cargarNotificaciones();
     cargarBuzon();
+    cargarPendientesCanalBeta();
 
     const socket = io('/', { path: '/api/socket.io' });
 
@@ -69,6 +84,10 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
     
     socket.on('actualizacion-buzon', () => {
       cargarBuzon();
+    });
+
+    socket.on('actualizacion-canales', () => {
+      cargarPendientesCanalBeta();
     });
 
     return () => {
@@ -313,6 +332,19 @@ function Navbar({ usuario, alCerrarSesion, setVista, clubActivo, setClubActivo, 
               >
                 <span className="text-sm md:text-lg">🏆</span> Salón de la Fama
               </button>
+            {(Boolean(usuario?.es_beta_tester) || esAdmin) && (
+              <button
+                onClick={() => setVista('canal-beta')}
+                className="relative text-[10px] md:text-xs font-black uppercase tracking-wider md:tracking-widest text-cyan-300 hover:text-white transition-all py-2 md:py-3 px-2.5 sm:px-4 md:px-6 rounded-lg md:rounded-xl bg-cyan-500/10 border border-cyan-400/30 hover:bg-cyan-600 focus:outline-none flex items-center gap-1 md:gap-2 whitespace-nowrap"
+              >
+                <span className="text-sm md:text-lg">📡</span> Canal Beta
+                {pendientesCanalBeta > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-cyan-400 text-zinc-950 text-[10px] flex items-center justify-center rounded-full shadow-[0_0_10px_rgba(34,211,238,0.85)] border-2 border-zinc-950 animate-pulse font-black">
+                    {pendientesCanalBeta}
+                  </span>
+                )}
+              </button>
+            )}
             {(esSuperAdmin || (esAdmin && (!clubActivo?.id || Number(clubActivo.id) === Number(usuario?.club_id || 1)))) && (
               <>
                 {!esAppInstalada() && (!clubActivo || clubActivo.id === 1) && (

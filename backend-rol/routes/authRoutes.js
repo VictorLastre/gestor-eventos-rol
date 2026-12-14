@@ -8,6 +8,7 @@ const rateLimit = require('express-rate-limit');
 
 const { JWT_SECRET } = require('../config/jwt');
 const { esPasswordValida, MENSAJE_ERROR_PASSWORD } = require('../utils/validarPassword');
+const { validarNombreUsuario } = require('../utils/validarNombreUsuario');
 const { estaEmailConfigurado, enviarCodigoVerificacion, enviarCodigoRecuperacion } = require('../utils/email');
 
 // 🛡️ Limitador de peticiones para mitigar ataques de fuerza bruta
@@ -22,6 +23,18 @@ const authLimiter = rateLimit({
 // ✨ REGISTRO: Actualizado para usar el puente mágico de Promesas
 router.post('/registro', authLimiter, async (req, res) => {
   const { nombre, nombre_completo, email, password, fecha_nacimiento, club_id, provincia, ciudad } = req.body;
+
+  // 🛡️ Moderación de apodo y nombre real (evita nombres ofensivos o inadecuados)
+  const checkAlias = validarNombreUsuario(nombre, 'El nombre de héroe');
+  if (!checkAlias.valido) {
+    return res.status(400).json({ error: checkAlias.motivo });
+  }
+  if (nombre_completo && String(nombre_completo).trim() !== '') {
+    const checkReal = validarNombreUsuario(nombre_completo, 'El nombre y apellido');
+    if (!checkReal.valido) {
+      return res.status(400).json({ error: checkReal.motivo });
+    }
+  }
 
   // Validación de fecha de nacimiento obligatoria para clasificar edad (+18 o menores)
   if (!fecha_nacimiento) {

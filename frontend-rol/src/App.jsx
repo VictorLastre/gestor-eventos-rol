@@ -25,6 +25,7 @@ const BuzonAdmin = lazy(() => import('./components/BuzonAdmin'));
 const CelebracionCumpleanos = lazy(() => import('./components/CelebracionCumpleanos'));
 const SalonFama = lazy(() => import('./components/SalonFama'));
 const CriptaJuego = lazy(() => import('./components/DungeonCrawler/CriptaJuego'));
+const CanalBetaTesters = lazy(() => import('./components/CanalBetaTesters'));
 
 // 🎲 Fallback temático del Gremio durante transiciones diferidas
 const LoadingFallback = () => (
@@ -699,6 +700,9 @@ function App() {
           />
         )}
         {vistaActual === 'buzon' && <BuzonAdmin usuarioLogueado={usuarioLogueado} clubActivo={clubActivo} />}
+        {vistaActual === 'canal-beta' && (Boolean(usuarioLogueado?.es_beta_tester) || usuarioLogueado?.rol === 'admin' || usuarioLogueado?.rol === 'superadmin') && (
+          <CanalBetaTesters usuarioLogueado={usuarioLogueado} />
+        )}
         {vistaActual === 'salon-fama' && (
           <SalonFama 
             clubActivo={clubActivo}
