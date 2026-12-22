@@ -497,6 +497,65 @@ function Partida(props) {
       return { habilitada: true, estado: 'en_curso', hInicio, hFin, msLimite };
     };
 
+    const imprimirCartelQR = (data) => {
+      const ventana = window.open('', '_blank', 'width=700,height=900');
+      if (!ventana) {
+        return Swal.fire({
+          title: 'Ventana bloqueada',
+          text: 'Habilitá las ventanas emergentes en tu navegador para imprimir el cartel QR.',
+          icon: 'info',
+          background: '#09090b',
+          color: '#fff',
+        });
+      }
+      const escapar = (str) => String(str || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const tituloSeguro = escapar(data.titulo || props.titulo);
+      const dmSeguro = escapar(props.dmNombre || props.dungeon_master_nombre || '');
+      const sistemaSeguro = escapar(props.sistema_db_nombre || props.sistema || props.etiqueta || 'Rol');
+      const fechaSegura = props.eventoFecha ? escapar(String(props.eventoFecha).split('T')[0]) : '';
+
+      ventana.document.write(`<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>QR Asistencia - ${tituloSeguro}</title>
+  <style>
+    @page { size: auto; margin: 14mm; }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+    body { margin: 0; padding: 20px; background: #fff; color: #111827; display: flex; justify-content: center; }
+    .card {
+      width: 100%; max-width: 520px; border: 3px solid #111827; border-radius: 24px;
+      padding: 28px 24px; text-align: center;
+    }
+    .tag { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: #047857; border: 1.5px solid #047857; border-radius: 999px; padding: 5px 14px; margin-bottom: 14px; }
+    h1 { margin: 0 0 8px; font-size: 26px; font-weight: 900; text-transform: uppercase; line-height: 1.15; }
+    .meta { font-size: 13px; color: #374151; font-weight: 700; margin-bottom: 18px; }
+    .qr-box { display: inline-block; padding: 14px; border: 2px dashed #111827; border-radius: 18px; background: #fff; margin: 6px 0 18px; }
+    .qr-box img { width: 270px; height: 270px; display: block; }
+    .instruccion { font-size: 15px; font-weight: 800; color: #111827; margin: 0 0 6px; }
+    .sub { font-size: 12px; color: #4b5563; margin: 0; }
+    .footer { margin-top: 18px; padding-top: 12px; border-top: 1px solid #e5e7eb; font-size: 11px; font-weight: 700; color: #6b7280; letter-spacing: 0.08em; text-transform: uppercase; }
+    @media print { .no-print { display: none; } body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="tag">Rol La Pampa · Asistencia de Mesa</div>
+    <h1>${tituloSeguro}</h1>
+    <div class="meta">${sistemaSeguro}${dmSeguro ? ` · DM: ${dmSeguro}` : ''}${fechaSegura ? ` · ${fechaSegura}` : ''}</div>
+    <div class="qr-box">
+      <img src="${data.qr_data_url}" alt="QR Asistencia" />
+    </div>
+    <p class="instruccion">📱 Escaneá este QR para confirmar tu asistencia</p>
+    <p class="sub">Abrilo con la cámara de tu celular (iniciá sesión en rollapampa.org si te lo pide) y quedarás marcado como Presente al instante.</p>
+    <div class="footer">Asociación de Rol La Pampa · rollapampa.org</div>
+  </div>
+  <script>window.onload = function () { setTimeout(function () { window.print(); }, 250); };</script>
+</body>
+</html>`);
+      ventana.document.close();
+    };
+
     const mostrarQRAsistencia = async (e) => {
       if (e) e.stopPropagation();
       try {
@@ -514,21 +573,26 @@ function Partida(props) {
         const result = await Swal.fire({
           title: '📱 QR de Asistencia',
           html: `
-            <p class="text-xs text-zinc-300 mb-3">Mostrá este código a tus jugadores para que escaneen y confirmen su asistencia automáticamente en <b>${props.titulo}</b>.</p>
+            <p class="text-xs text-zinc-300 mb-3">Mostrá o imprimí este código para que tus jugadores escaneen y confirmen su asistencia automáticamente en <b>${props.titulo}</b>.</p>
             <div class="bg-white p-3 rounded-2xl inline-block shadow-xl border-4 border-emerald-500/40">
               <img src="${data.qr_data_url}" alt="QR Asistencia" class="w-56 h-56 mx-auto" />
             </div>
-            <p class="text-[11px] text-emerald-400 font-bold mt-3">⏳ Válido hasta 48 hs después del cierre del evento</p>
+            <p class="text-[11px] text-emerald-400 font-bold mt-3">⏳ Funciona desde el inicio del evento hasta 48 hs después del cierre</p>
           `,
+          showDenyButton: true,
           showCancelButton: true,
-          confirmButtonText: '📋 Copiar enlace',
+          confirmButtonText: '🖨️ Imprimir Cartel',
+          denyButtonText: '📋 Copiar enlace',
           cancelButtonText: 'Cerrar',
           background: '#09090b',
           color: '#fff',
           confirmButtonColor: '#10b981',
+          denyButtonColor: '#6366f1',
           cancelButtonColor: '#27272a',
         });
-        if (result.isConfirmed && navigator.clipboard) {
+        if (result.isConfirmed) {
+          imprimirCartelQR(data);
+        } else if (result.isDenied && navigator.clipboard) {
           await navigator.clipboard.writeText(data.url);
           Swal.fire({
             toast: true,
@@ -1438,6 +1502,24 @@ function Partida(props) {
                   {/* Banner de Estado de la Ventana de Asistencia */}
                   {(() => {
                     const v = obtenerVentanaAsistencia();
+                    // Antes del evento: permitir al DM/Admin ver e imprimir el QR con anticipación
+                    if (v.estado === 'antes' && (soyElMaster || soyAdmin)) {
+                      return (
+                        <div className="text-[10px] font-bold text-indigo-300 bg-indigo-500/10 border border-indigo-500/30 px-3 py-2 rounded-xl mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span>🖨️</span>
+                            <span>Podés imprimir el cartel QR de tu mesa con anticipación (se activa a las {v.hInicio} hs).</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={mostrarQRAsistencia}
+                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-black uppercase tracking-wider text-[10px] shadow-md transition-all cursor-pointer shrink-0 flex items-center justify-center gap-1.5"
+                          >
+                            📱 QR / Imprimir
+                          </button>
+                        </div>
+                      );
+                    }
                     // Durante el evento y hasta 2 días después del cierre se muestra el aviso + botón QR Asistencia
                     if (v.habilitada && (soyElMaster || soyAdmin)) {
                       return (
@@ -1451,7 +1533,7 @@ function Partida(props) {
                             onClick={mostrarQRAsistencia}
                             className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase tracking-wider text-[10px] shadow-md transition-all cursor-pointer shrink-0 flex items-center justify-center gap-1.5"
                           >
-                            📱 Mostrar QR Asistencia
+                            📱 QR / Imprimir
                           </button>
                         </div>
                       );
