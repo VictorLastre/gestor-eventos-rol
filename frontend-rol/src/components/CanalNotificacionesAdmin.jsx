@@ -245,11 +245,21 @@ function CanalNotificacionesAdmin() {
             Acceso exclusivo para Administradores y Superadmin. En la App móvil instalada, La Cripta se omite automáticamente.
           </p>
         </div>
-        <div className="flex items-center gap-2 bg-zinc-950 border border-zinc-800 px-4 py-2.5 rounded-2xl shrink-0">
-          <span className={`w-2.5 h-2.5 rounded-full ${estado.configurado ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`}></span>
-          <span className="text-[11px] font-black uppercase tracking-widest text-zinc-300">
-            {cargando ? 'Consultando...' : `${estado.totalSuscripciones} dispositivo(s) conectados`}
-          </span>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 bg-zinc-950 border border-zinc-800 px-4 py-2.5 rounded-2xl">
+            <span className={`w-2.5 h-2.5 rounded-full ${estado.configurado ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`}></span>
+            <span className="text-[11px] font-black uppercase tracking-widest text-zinc-300">
+              {cargando ? 'Consultando...' : `${estado.totalSuscripciones} Admin(s)`}
+            </span>
+          </div>
+          {!cargando && (
+            <div className="flex items-center gap-2 bg-emerald-950/40 border border-emerald-500/30 px-4 py-2.5 rounded-2xl">
+              <span className="text-xs">🌍</span>
+              <span className="text-[11px] font-black uppercase tracking-widest text-emerald-300">
+                {estado.totalComunidad || 0} en toda la Comunidad
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

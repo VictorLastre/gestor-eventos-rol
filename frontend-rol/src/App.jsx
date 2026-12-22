@@ -16,6 +16,7 @@ import Eventos from './components/Eventos';
 
 import Navbar from './components/Navbar';
 import BuzonFlotante from './components/BuzonFlotante';
+import BannerActivarPush from './components/BannerActivarPush';
 
 // 🚀 Code-Splitting de Fase 1: Carga diferida de vistas y módulos pesados
 const MisCronicas = lazy(() => import('./components/MisCronicas'));
@@ -878,6 +879,7 @@ function App() {
         setClubActivo={cambiarClubActivo}
         clubes={clubes}
       />
+      <BannerActivarPush usuario={usuarioLogueado} />
 
       <main className="container mx-auto pb-20 relative z-0">
         <Suspense fallback={<LoadingFallback />}>

@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 const verificarToken = require('../middlewares/auth');
 const { emitirAClub } = require('../utils/socketNotifier');
+const { enviarPushClub } = require('../utils/push');
 
 const { JWT_SECRET } = require('../config/jwt');
 
@@ -294,6 +295,15 @@ router.post('/', verificarToken, (req, res) => {
         emitirAClub(io, 'actualizacion-eventos', { eventoId: idEvento });
       }
     }
+
+    // 🔔 Notificación Push a toda la sede por nuevo Taller / Curso
+    const hIni = String(hora_inicio).substring(0, 5);
+    const hFin = String(hora_fin).substring(0, 5);
+    enviarPushClub(idClub, {
+      titulo: `🎓 Nuevo ${tipo || 'Taller'}: ${titulo.trim()}`,
+      cuerpo: `Por ${nombreInstructor} · ${fecha} (${hIni} a ${hFin} hs) · Cupo ${cupoFinal}. ¡Inscribite!`,
+      url: '/'
+    });
 
     res.json({ mensaje: '¡Taller o curso convocado con éxito!', id: resultado.insertId });
   });
