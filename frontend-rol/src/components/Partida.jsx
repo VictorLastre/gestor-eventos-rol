@@ -456,7 +456,7 @@ function Partida(props) {
     } catch (err) { if (err !== 'Sesión expirada') console.error(err); }
   };
 
-    // ⏰ Comprobar si la toma de asistencia está habilitada durante el evento
+    // ⏰ Comprobar si la toma de asistencia está habilitada (desde inicio del evento hasta 2 días / 48 hs después del cierre)
     const obtenerVentanaAsistencia = () => {
       const f = props.eventoFecha || props.fecha;
       const hIni = props.eventoHoraInicio || props.hora_inicio || '16:00';
@@ -466,7 +466,7 @@ function Partida(props) {
       const hFin = String(hEnd).substring(0, 5);
 
       if (!f) {
-        if (props.eventoEsPasado || props.eventoEstado === 'Finalizado') {
+        if (props.eventoEstado === 'Suspendido') {
           return { habilitada: false, estado: 'cerrada', hInicio, hFin };
         }
         return { habilitada: false, estado: 'antes', hInicio, hFin };
@@ -476,6 +476,7 @@ function Partida(props) {
       const fechaLimpia = String(f).split('T')[0];
       const msInicio = Date.parse(`${fechaLimpia}T${hInicio}:00-03:00`);
       const msFin = Date.parse(`${fechaLimpia}T${hFin}:00-03:00`);
+      const msLimite = msFin + 48 * 60 * 60 * 1000; // +2 días (48 hs)
 
       if (isNaN(msInicio) || isNaN(msFin)) {
         if (props.eventoEsPasado || props.eventoEstado === 'Finalizado') {
@@ -484,13 +485,65 @@ function Partida(props) {
         return { habilitada: false, estado: 'antes', hInicio, hFin };
       }
 
+      if (props.eventoEstado === 'Suspendido') {
+        return { habilitada: false, estado: 'cerrada', hInicio, hFin };
+      }
       if (ahora < msInicio) {
         return { habilitada: false, estado: 'antes', hInicio, hFin };
       }
-      if (ahora > msFin || props.eventoEstado === 'Finalizado' || props.eventoEsPasado) {
+      if (ahora > msLimite) {
         return { habilitada: false, estado: 'cerrada', hInicio, hFin };
       }
-      return { habilitada: true, estado: 'en_curso', hInicio, hFin };
+      return { habilitada: true, estado: 'en_curso', hInicio, hFin, msLimite };
+    };
+
+    const mostrarQRAsistencia = async (e) => {
+      if (e) e.stopPropagation();
+      try {
+        const res = await fetchProtegido(`/api/partidas/${props.id}/qr-asistencia`);
+        const data = await res.json();
+        if (!res.ok) {
+          return Swal.fire({
+            title: 'QR no disponible',
+            text: data.error || 'No se pudo generar el código QR.',
+            icon: 'warning',
+            background: '#09090b',
+            color: '#fff',
+          });
+        }
+        const result = await Swal.fire({
+          title: '📱 QR de Asistencia',
+          html: `
+            <p class="text-xs text-zinc-300 mb-3">Mostrá este código a tus jugadores para que escaneen y confirmen su asistencia automáticamente en <b>${props.titulo}</b>.</p>
+            <div class="bg-white p-3 rounded-2xl inline-block shadow-xl border-4 border-emerald-500/40">
+              <img src="${data.qr_data_url}" alt="QR Asistencia" class="w-56 h-56 mx-auto" />
+            </div>
+            <p class="text-[11px] text-emerald-400 font-bold mt-3">⏳ Válido hasta 48 hs después del cierre del evento</p>
+          `,
+          showCancelButton: true,
+          confirmButtonText: '📋 Copiar enlace',
+          cancelButtonText: 'Cerrar',
+          background: '#09090b',
+          color: '#fff',
+          confirmButtonColor: '#10b981',
+          cancelButtonColor: '#27272a',
+        });
+        if (result.isConfirmed && navigator.clipboard) {
+          await navigator.clipboard.writeText(data.url);
+          Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: 'Enlace de asistencia copiado',
+            showConfirmButton: false,
+            timer: 2000,
+            background: '#09090b',
+            color: '#fff',
+          });
+        }
+      } catch (err) {
+        if (err !== 'Sesión expirada') console.error(err);
+      }
     };
 
     const cambiarAsistencia = async (e, jugadorId, jugadorNombre, estadoActual) => {
@@ -501,7 +554,7 @@ function Partida(props) {
       if (ventana.estado === 'antes') {
         Swal.fire({
           title: 'Asistencia No Habilitada',
-          html: `<p class="text-xs text-zinc-300">La toma de asistencia solo se habilitará durante el evento (de <strong>${ventana.hInicio}</strong> a <strong>${ventana.hFin} hs</strong>).</p>`,
+          html: `<p class="text-xs text-zinc-300">La toma de asistencia se habilita al comenzar el evento (<strong>${ventana.hInicio} hs</strong>) y queda abierta hasta <strong>2 días después</strong> del cierre.</p>`,
           icon: 'info',
           background: '#09090b',
           color: '#fff',
@@ -512,7 +565,7 @@ function Partida(props) {
       if (ventana.estado === 'cerrada') {
         Swal.fire({
           title: 'Asistencia Cerrada',
-          html: `<p class="text-xs text-zinc-300">El evento ya finalizó (cerró a las <strong>${ventana.hFin} hs</strong>). La toma de asistencia no puede modificarse.</p>`,
+          html: `<p class="text-xs text-zinc-300">Ya venció el plazo de <strong>2 días</strong> tras el cierre del evento. La asistencia de esta mesa quedó cerrada.</p>`,
           icon: 'warning',
           background: '#09090b',
           color: '#fff',
@@ -678,15 +731,27 @@ function Partida(props) {
         if (!datosEdicion.sistema_id) {
             return Swal.fire({ title: 'Aviso', text: 'Debes seleccionar un sistema', icon: 'warning', background: '#09090b', color: '#fff' });
         }
-        const sistemaObj = sistemas.find(s => s.id.toString() === datosEdicion.sistema_id.toString());
-        const nombreSistema = sistemaObj ? sistemaObj.nombre : props.sistema;
+        if (datosEdicion.sistema_id === 'otro') {
+            if (!String(datosEdicion.sistema || '').trim()) {
+                return Swal.fire({ title: 'Aviso', text: 'Escribí el nombre del sistema personalizado.', icon: 'warning', background: '#09090b', color: '#fff' });
+            }
+            paqueteFinal = {
+              ...datosEdicion,
+              sistema: String(datosEdicion.sistema).trim(),
+              sistema_id: null,
+              codigo_privado: datosEdicion.es_privada ? datosEdicion.codigo_privado : null
+            };
+        } else {
+            const sistemaObj = sistemas.find(s => s.id.toString() === datosEdicion.sistema_id.toString());
+            const nombreSistema = sistemaObj ? sistemaObj.nombre : props.sistema;
 
-        paqueteFinal = {
-          ...datosEdicion,
-          sistema: nombreSistema,             
-          sistema_id: datosEdicion.sistema_id,
-          codigo_privado: datosEdicion.es_privada ? datosEdicion.codigo_privado : null
-        };
+            paqueteFinal = {
+              ...datosEdicion,
+              sistema: nombreSistema,             
+              sistema_id: datosEdicion.sistema_id,
+              codigo_privado: datosEdicion.es_privada ? datosEdicion.codigo_privado : null
+            };
+        }
     }
 
     try {
@@ -1097,7 +1162,19 @@ function Partida(props) {
                       {sistemas.map(s => (
                         <option key={s.id} value={s.id} className="bg-zinc-900">{s.nombre}</option>
                       ))}
+                      <option value="otro" className="bg-zinc-900">✨ Otro (especificar...)</option>
                     </select>
+                    {datosEdicion.sistema_id === 'otro' && (
+                      <input
+                        type="text"
+                        placeholder="Nombre del sistema de rol..."
+                        value={datosEdicion.sistema || ''}
+                        onChange={e => setDatosEdicion({ ...datosEdicion, sistema: e.target.value })}
+                        required
+                        maxLength={80}
+                        className={`bg-zinc-950 border border-amber-500/40 rounded-2xl py-3 px-4 text-white focus:${tema.border} outline-none font-bold`}
+                      />
+                    )}
                   </div>
                 )}
                 
@@ -1361,12 +1438,21 @@ function Partida(props) {
                   {/* Banner de Estado de la Ventana de Asistencia */}
                   {(() => {
                     const v = obtenerVentanaAsistencia();
-                    // Solo durante el evento se muestra el aviso de tomar asistencia
+                    // Durante el evento y hasta 2 días después del cierre se muestra el aviso + botón QR Asistencia
                     if (v.habilitada && (soyElMaster || soyAdmin)) {
                       return (
-                        <div className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-xl mb-4 flex items-center gap-1.5">
-                          <span>⚡</span>
-                          <span>Toma la asistencia antes de las {v.hFin} hs. Al terminar el evento quedará cerrada sin completar.</span>
+                        <div className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 rounded-xl mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span>⚡</span>
+                            <span>Asistencia abierta (tenés hasta 2 días tras el cierre del evento para completarla).</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={mostrarQRAsistencia}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase tracking-wider text-[10px] shadow-md transition-all cursor-pointer shrink-0 flex items-center justify-center gap-1.5"
+                          >
+                            📱 Mostrar QR Asistencia
+                          </button>
                         </div>
                       );
                     }
@@ -1374,7 +1460,7 @@ function Partida(props) {
                       return (
                         <div className="text-[10px] font-bold text-zinc-500 bg-zinc-950 border border-zinc-800 px-3 py-1.5 rounded-xl mb-4 flex items-center gap-1.5">
                           <span>🔒</span>
-                          <span>La toma de asistencia ha finalizado y quedó cerrada. No se pueden realizar modificaciones.</span>
+                          <span>El plazo de 2 días para tomar asistencia finalizó y quedó cerrado.</span>
                         </div>
                       );
                     }

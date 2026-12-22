@@ -1,10 +1,35 @@
 const express = require('express');
+const crypto = require('crypto');
+const QRCode = require('qrcode');
 const router = express.Router();
 const db = require('../config/db');
 const verificarToken = require('../middlewares/auth');
+const { JWT_SECRET } = require('../config/jwt');
 const { emitirAClub } = require('../utils/socketNotifier');
 const { enviarPushClub, enviarPushAUsuarios } = require('../utils/push');
 const { verificarRachaDM } = require('../utils/verificarRachaDM');
+
+const PLAZO_ASISTENCIA_MS = 48 * 60 * 60 * 1000; // 2 días (48 hs) tras el fin del evento
+
+function firmarTokenQRAsistencia(partidaId, expMs) {
+  const payload = `${partidaId}.${expMs}`;
+  const sig = crypto.createHmac('sha256', JWT_SECRET).update(`qr-asist:${payload}`).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verificarTokenQRAsistencia(token) {
+  const partes = String(token || '').trim().split('.');
+  if (partes.length !== 3) return null;
+  const [partidaStr, expStr, sig] = partes;
+  const partidaId = parseInt(partidaStr, 10);
+  const expMs = parseInt(expStr, 10);
+  if (!partidaId || !expMs || isNaN(partidaId) || isNaN(expMs)) return null;
+  const esperado = crypto.createHmac('sha256', JWT_SECRET).update(`qr-asist:${partidaStr}.${expStr}`).digest('base64url');
+  const bufA = Buffer.from(sig);
+  const bufB = Buffer.from(esperado);
+  if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) return null;
+  return { partidaId, expMs };
+}
 
 // ✨ FUNCIÓN DEL ESCRIBA: REGISTRO EN LA BITÁCORA
 const registrarLog = (usuario, accion, descripcion) => {
@@ -504,24 +529,24 @@ router.put('/:id/asistencia', verificarToken, async (req, res) => {
       return res.status(403).json({ error: 'Solo el Director de Juego de esta mesa o un Administrador pueden tomar asistencia.' });
     }
 
-    // ⏰ REGLA ESTRICTA: La asistencia solo puede tomarse durante el evento (desde hora_inicio hasta hora_fin).
-    // Antes del inicio no se puede marcar asistencia, y una vez finalizado el evento no se puede modificar.
+    // ⏰ REGLA: La asistencia se habilita desde el inicio del evento y permanece abierta hasta 2 días (48 hs) después de su finalización.
     if (fecha && hora_inicio && hora_fin) {
       const ahoraMs = Date.now();
       const hInicio = hora_inicio.substring(0, 5);
       const hFin = hora_fin.substring(0, 5);
       const msInicio = Date.parse(`${fecha}T${hInicio}:00-03:00`);
       const msFin = Date.parse(`${fecha}T${hFin}:00-03:00`);
+      const msLimite = msFin + PLAZO_ASISTENCIA_MS;
 
       if (ahoraMs < msInicio) {
         return res.status(400).json({ 
-          error: `La toma de asistencia solo se habilita durante el evento (de ${hInicio} a ${hFin} hs). Aún no ha comenzado.` 
+          error: `La toma de asistencia se habilita a partir del inicio del evento (${hInicio} hs). Aún no ha comenzado.` 
         });
       }
 
-      if (ahoraMs > msFin || evento_estado === 'Finalizado') {
+      if (ahoraMs > msLimite) {
         return res.status(400).json({ 
-          error: `El tiempo para registrar la asistencia ha finalizado (cerró a las ${hFin} hs). La asistencia de la mesa ha quedado cerrada y no puede modificarse.` 
+          error: `El plazo de 2 días para registrar la asistencia ha vencido. La asistencia de la mesa ha quedado cerrada.` 
         });
       }
     }
@@ -561,6 +586,150 @@ router.put('/:id/asistencia', verificarToken, async (req, res) => {
   } catch (error) {
     console.error('Error al registrar asistencia:', error);
     res.status(500).json({ error: 'Error del servidor al registrar asistencia.' });
+  }
+});
+
+// 📱 GENERAR CÓDIGO QR DE ASISTENCIA PARA UNA MESA (Solo DM de la mesa o Admin)
+router.get('/:id/qr-asistencia', verificarToken, async (req, res) => {
+  const partidaId = parseInt(req.params.id, 10);
+  if (!partidaId || isNaN(partidaId)) {
+    return res.status(400).json({ error: 'ID de mesa inválido.' });
+  }
+
+  try {
+    const [partidas] = await db.promise().query(
+      `SELECT p.id, p.titulo, p.dungeon_master_id,
+              DATE_FORMAT(e.fecha, '%Y-%m-%d') AS fecha,
+              e.hora_inicio, e.hora_fin
+       FROM partidas p
+       LEFT JOIN eventos e ON p.evento_id = e.id
+       WHERE p.id = ?`,
+      [partidaId]
+    );
+
+    if (!partidas || partidas.length === 0) {
+      return res.status(404).json({ error: 'Mesa no encontrada.' });
+    }
+
+    const partida = partidas[0];
+    const esAdmin = req.usuario.rol === 'admin' || req.usuario.rol === 'superadmin';
+    if (partida.dungeon_master_id !== req.usuario.id && !esAdmin) {
+      return res.status(403).json({ error: 'Solo el Director de Juego de esta mesa o un Administrador puede generar el QR.' });
+    }
+
+    let expMs = Date.now() + PLAZO_ASISTENCIA_MS;
+    if (partida.fecha && partida.hora_fin) {
+      const hFin = String(partida.hora_fin).substring(0, 5);
+      const msFin = Date.parse(`${partida.fecha}T${hFin}:00-03:00`);
+      if (!isNaN(msFin)) {
+        expMs = msFin + PLAZO_ASISTENCIA_MS;
+        if (Date.now() > expMs) {
+          return res.status(400).json({ error: 'El plazo de 2 días para registrar asistencia en esta mesa ya venció.' });
+        }
+      }
+    }
+
+    const token = firmarTokenQRAsistencia(partidaId, expMs);
+    const origin = req.headers.origin || 'https://rollapampa.org';
+    const url = `${origin.replace(/\/$/, '')}/?qr_asistencia=${encodeURIComponent(token)}`;
+    const qrDataUrl = await QRCode.toDataURL(url, {
+      width: 320,
+      margin: 2,
+      color: { dark: '#09090b', light: '#ffffff' }
+    });
+
+    res.json({
+      titulo: partida.titulo,
+      url,
+      qr_data_url: qrDataUrl,
+      expira_en: new Date(expMs).toISOString()
+    });
+  } catch (err) {
+    console.error('Error generando QR de asistencia:', err);
+    res.status(500).json({ error: 'No se pudo generar el código QR.' });
+  }
+});
+
+// 📱 CONFIRMAR ASISTENCIA ESCANEANDO EL QR DE LA MESA (Jugador inscripto)
+router.post('/confirmar-asistencia-qr', verificarToken, async (req, res) => {
+  const token = req.body?.token;
+  const verificado = verificarTokenQRAsistencia(token);
+  if (!verificado) {
+    return res.status(400).json({ error: 'El código QR de asistencia no es válido.' });
+  }
+
+  const { partidaId, expMs } = verificado;
+  if (Date.now() > expMs) {
+    return res.status(400).json({ error: 'Este código QR expiró (venció el plazo de 2 días tras la jornada).' });
+  }
+
+  try {
+    const [partidas] = await db.promise().query(
+      `SELECT p.id, p.titulo, p.evento_id, p.dungeon_master_id,
+              DATE_FORMAT(e.fecha, '%Y-%m-%d') AS fecha,
+              e.hora_inicio, e.hora_fin
+       FROM partidas p
+       LEFT JOIN eventos e ON p.evento_id = e.id
+       WHERE p.id = ?`,
+      [partidaId]
+    );
+
+    if (!partidas || partidas.length === 0) {
+      return res.status(404).json({ error: 'La mesa asociada a este QR no existe.' });
+    }
+
+    const partida = partidas[0];
+    if (partida.fecha && partida.hora_inicio && partida.hora_fin) {
+      const hInicio = String(partida.hora_inicio).substring(0, 5);
+      const hFin = String(partida.hora_fin).substring(0, 5);
+      const msInicio = Date.parse(`${partida.fecha}T${hInicio}:00-03:00`);
+      const msFin = Date.parse(`${partida.fecha}T${hFin}:00-03:00`);
+      if (!isNaN(msInicio) && Date.now() < msInicio) {
+        return res.status(400).json({ error: `La asistencia por QR se habilita cuando comienza el evento (${hInicio} hs).` });
+      }
+      if (!isNaN(msFin) && Date.now() > msFin + PLAZO_ASISTENCIA_MS) {
+        return res.status(400).json({ error: 'El plazo de 2 días para confirmar asistencia ya venció.' });
+      }
+    }
+
+    const [inscripciones] = await db.promise().query(
+      "SELECT id, estado, asistencia FROM inscripciones WHERE partida_id = ? AND usuario_id = ? LIMIT 1",
+      [partidaId, req.usuario.id]
+    );
+
+    if (!inscripciones || inscripciones.length === 0) {
+      return res.status(403).json({ error: `No estás inscripto en la mesa "${partida.titulo}".` });
+    }
+    if (inscripciones[0].estado === 'espera') {
+      return res.status(400).json({ error: `Estás en lista de espera en "${partida.titulo}", todavía no sos titular.` });
+    }
+
+    await db.promise().query(
+      "UPDATE inscripciones SET asistencia = 'presente' WHERE partida_id = ? AND usuario_id = ?",
+      [partidaId, req.usuario.id]
+    );
+
+    await db.promise().query(
+      "DELETE FROM reputacion WHERE evaluador_id = ? AND evaluado_id = ? AND partida_id = ? AND etiqueta = 'Falta sin aviso'",
+      [partida.dungeon_master_id, req.usuario.id, partidaId]
+    );
+
+    registrarLog(req.usuario, 'ASISTENCIA_QR', `Confirmó asistencia por QR en "${partida.titulo}".`);
+
+    const io = req.app.get('io');
+    if (io) {
+      emitirAClub(io, 'actualizacion-mesas', { eventoId: parseInt(partida.evento_id) });
+      emitirAClub(io, 'actualizacion-usuarios');
+    }
+
+    res.json({
+      ok: true,
+      titulo_mesa: partida.titulo,
+      mensaje: `¡Asistencia confirmada en "${partida.titulo}"!`
+    });
+  } catch (err) {
+    console.error('Error confirmando asistencia por QR:', err);
+    res.status(500).json({ error: 'No se pudo confirmar tu asistencia por QR.' });
   }
 });
 

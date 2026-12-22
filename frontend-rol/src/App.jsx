@@ -97,6 +97,57 @@ function App() {
       .catch(() => {});
   }, [usuarioLogueado?.id, usuarioLogueado?.es_beta_tester, appInstalada]);
 
+  // 📱 ASISTENCIA POR QR: capturar ?qr_asistencia=<token> y confirmar al estar logueado
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const qrToken = params.get('qr_asistencia');
+      if (qrToken) {
+        sessionStorage.setItem('qr_asistencia_pendiente', qrToken);
+        params.delete('qr_asistencia');
+        const nuevaUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+        window.history.replaceState(window.history.state, '', nuevaUrl);
+      }
+    } catch (_) {}
+  }, []);
+
+  useEffect(() => {
+    if (!usuarioLogueado) return;
+    const tokenPendiente = sessionStorage.getItem('qr_asistencia_pendiente');
+    if (!tokenPendiente) return;
+    sessionStorage.removeItem('qr_asistencia_pendiente');
+
+    fetchProtegido('/api/partidas/confirmar-asistencia-qr', {
+      method: 'POST',
+      body: JSON.stringify({ token: tokenPendiente }),
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (res.ok) {
+          Swal.fire({
+            title: '✅ ¡Asistencia Confirmada!',
+            text: data.mensaje || `Quedaste marcado como presente en "${data.titulo_mesa || 'tu mesa'}".`,
+            icon: 'success',
+            background: '#09090b',
+            color: '#fff',
+            confirmButtonColor: '#10b981',
+          });
+        } else {
+          Swal.fire({
+            title: 'No se pudo confirmar por QR',
+            text: data.error || 'El código QR no es válido o venció.',
+            icon: 'warning',
+            background: '#09090b',
+            color: '#fff',
+            confirmButtonColor: '#f59e0b',
+          });
+        }
+      })
+      .catch((err) => {
+        if (err !== 'Sesión expirada') console.error('Error QR asistencia:', err);
+      });
+  }, [usuarioLogueado?.id]);
+
   // Cambiar vista interna y registrar paso en el historial del navegador
   const cambiarVista = (nuevaVista, metadata = {}) => {
     setVistaActual(nuevaVista);

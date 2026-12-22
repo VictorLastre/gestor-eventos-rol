@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import Swal from 'sweetalert2';
 import { fetchProtegido } from '../utils/api';
 
@@ -147,10 +148,11 @@ function EvaluarMesaModal({ partida, cerrar, usuarioActualId }) {
     }
   };
 
-  return (
+  const contenidoModal = (
     <div 
+      onClick={cerrar}
       onWheel={(e) => e.stopPropagation()}
-      className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-6 bg-black/95 backdrop-blur-md animate-in fade-in duration-300 overflow-y-auto"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-black/90 backdrop-blur-md animate-in fade-in duration-300 overflow-y-auto"
     >
       <div 
         onClick={(e) => e.stopPropagation()}
@@ -222,6 +224,8 @@ function EvaluarMesaModal({ partida, cerrar, usuarioActualId }) {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(contenidoModal, document.body) : contenidoModal;
 }
 
 export default EvaluarMesaModal;

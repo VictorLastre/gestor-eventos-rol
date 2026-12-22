@@ -24,6 +24,7 @@ function CrearMesa({ idEvento, alCrearMesa }) {
   
   const [sistemas, setSistemas] = useState([]);
   const [sistemaId, setSistemaId] = useState('');
+  const [sistemaPersonalizado, setSistemaPersonalizado] = useState('');
   
   const [cupo, setCupo] = useState(4);
   const [turno, setTurno] = useState('Tarde');
@@ -175,6 +176,17 @@ function CrearMesa({ idEvento, alCrearMesa }) {
         });
     }
 
+    if (sistemaId === 'otro' && !sistemaPersonalizado.trim()) {
+        return Swal.fire({
+            title: 'Especificá el sistema',
+            text: 'Elegiste "Otro": escribí el nombre del sistema de rol que vas a dirigir.',
+            icon: 'warning',
+            background: '#18181b',
+            color: '#fff',
+            confirmButtonColor: '#f59e0b'
+        });
+    }
+
     // ✨ VALIDACIÓN DE LA CONTRASEÑA
     if (esPrivada && !codigoPrivado.trim()) {
         return Swal.fire({
@@ -202,7 +214,8 @@ function CrearMesa({ idEvento, alCrearMesa }) {
       titulo, 
       descripcion, 
       requisitos, 
-      sistema_id: sistemaId, 
+      sistema_id: sistemaId === 'otro' ? null : sistemaId, 
+      sistema: sistemaId === 'otro' ? sistemaPersonalizado.trim() : undefined,
       cupo, 
       turno, 
       etiqueta, 
@@ -246,7 +259,7 @@ function CrearMesa({ idEvento, alCrearMesa }) {
         });
 
         setTitulo(''); setDescripcion(''); setRequisitos(''); 
-        setSistemaId(''); setCupo(4); setEtiqueta('Fantasía Medieval'); 
+        setSistemaId(''); setSistemaPersonalizado(''); setCupo(4); setEtiqueta('Fantasía Medieval'); 
         setAptaNovatos(false); setMaterialesPedidos('');
         setEsPrivada(false); setCodigoPrivado(''); // Limpiamos la clave
         setEsContinuacion(false); setContinuacionDeId(''); // Limpiamos la continuación
@@ -450,7 +463,19 @@ function CrearMesa({ idEvento, alCrearMesa }) {
                   {sistemas.map(s => (
                     <option key={s.id} value={s.id}>{s.nombre}</option>
                   ))}
+                  <option value="otro">✨ Otro (especificar...)</option>
                 </select>
+                {sistemaId === 'otro' && (
+                  <input
+                    type="text"
+                    placeholder="Ej: Mausritter, Mothership, Sistema propio..."
+                    value={sistemaPersonalizado}
+                    onChange={e => setSistemaPersonalizado(e.target.value)}
+                    required
+                    maxLength={80}
+                    className="w-full mt-2 bg-zinc-950 border border-amber-500/40 rounded-2xl py-3 px-4 text-white focus:border-amber-400 outline-none font-bold placeholder:text-zinc-600"
+                  />
+                )}
               </div>
 
               <div className="space-y-2">
