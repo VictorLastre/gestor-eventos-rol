@@ -1551,3 +1551,161 @@ router.delete('/personajes/:pjId', verificarToken, async (req, res) => {
     res.status(500).json({ error: 'No se pudo eliminar el personaje.' });
   }
 });
+
+// =========================================================================
+// 💬 CHAT / TABERNA BIDIRECCIONAL DE LA MESA (DM <-> Jugadores inscriptos)
+// =========================================================================
+
+async function verificarAccesoChatMesa(partidaId, usuarioReq) {
+  const [partidas] = await db.promise().query(
+    'SELECT id, titulo, dungeon_master_id, evento_id FROM partidas WHERE id = ? LIMIT 1',
+    [partidaId]
+  );
+  if (!partidas || partidas.length === 0) return { existe: false, permitido: false };
+  const partida = partidas[0];
+  const esAdmin = usuarioReq.rol === 'admin' || usuarioReq.rol === 'superadmin';
+  const esDM = Number(partida.dungeon_master_id) === Number(usuarioReq.id);
+  if (esAdmin || esDM) return { existe: true, permitido: true, esDM, esAdmin, partida };
+
+  const [insc] = await db.promise().query(
+    'SELECT id FROM inscripciones WHERE partida_id = ? AND usuario_id = ? LIMIT 1',
+    [partidaId, usuarioReq.id]
+  );
+  return {
+    existe: true,
+    permitido: Boolean(insc && insc.length > 0),
+    esDM: false,
+    esAdmin: false,
+    partida
+  };
+}
+
+// 1. Obtener mensajes de la mesa
+router.get('/:id/mensajes', verificarToken, async (req, res) => {
+  const partidaId = parseInt(req.params.id, 10);
+  if (!partidaId || isNaN(partidaId)) return res.status(400).json({ error: 'ID de mesa inválido.' });
+
+  try {
+    const acceso = await verificarAccesoChatMesa(partidaId, req.usuario);
+    if (!acceso.existe) return res.status(404).json({ error: 'Mesa no encontrada.' });
+    if (!acceso.permitido) {
+      return res.status(403).json({ error: 'Solo el Master y los jugadores inscriptos pueden ver el chat de esta mesa.' });
+    }
+
+    const [mensajes] = await db.promise().query(
+      `SELECT m.id, m.partida_id, m.usuario_id, m.mensaje, m.creado_en,
+              u.nombre AS autor_nombre, u.avatar AS autor_avatar, u.rol AS autor_rol,
+              IFNULL(u.es_beta_tester, 0) AS autor_es_beta_tester,
+              (m.usuario_id = p.dungeon_master_id) AS es_del_dm
+       FROM partidas_mensajes m
+       JOIN usuarios u ON m.usuario_id = u.id
+       JOIN partidas p ON m.partida_id = p.id
+       WHERE m.partida_id = ?
+       ORDER BY m.creado_en ASC, m.id ASC
+       LIMIT 100`,
+      [partidaId]
+    );
+
+    res.json(mensajes || []);
+  } catch (err) {
+    console.error('Error cargando mensajes de mesa:', err);
+    res.status(500).json({ error: 'No se pudieron cargar los mensajes de la mesa.' });
+  }
+});
+
+// 2. Enviar mensaje en la mesa (DM -> Push a jugadores | Jugador -> Push al DM)
+router.post('/:id/mensajes', verificarToken, async (req, res) => {
+  const partidaId = parseInt(req.params.id, 10);
+  const texto = String(req.body?.mensaje || '').trim();
+  if (!partidaId || isNaN(partidaId)) return res.status(400).json({ error: 'ID de mesa inválido.' });
+  if (!texto) return res.status(400).json({ error: 'El mensaje no puede estar vacío.' });
+  if (texto.length > 600) return res.status(400).json({ error: 'El mensaje no puede superar los 600 caracteres.' });
+
+  try {
+    const acceso = await verificarAccesoChatMesa(partidaId, req.usuario);
+    if (!acceso.existe) return res.status(404).json({ error: 'Mesa no encontrada.' });
+    if (!acceso.permitido) {
+      return res.status(403).json({ error: 'Debés estar inscripto en esta mesa para escribir mensajes.' });
+    }
+
+    const [insertRes] = await db.promise().query(
+      'INSERT INTO partidas_mensajes (partida_id, usuario_id, mensaje) VALUES (?, ?, ?)',
+      [partidaId, req.usuario.id, texto]
+    );
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('actualizacion-chat-mesa', { partidaId });
+    }
+
+    const { partida, esDM } = acceso;
+    const preview = texto.length > 160 ? `${texto.slice(0, 157)}...` : texto;
+
+    if (esDM) {
+      // DM escribe -> Push a todos los inscriptos de la mesa (excepto el propio DM)
+      const [jugadores] = await db.promise().query(
+        'SELECT usuario_id FROM inscripciones WHERE partida_id = ? AND usuario_id != ?',
+        [partidaId, req.usuario.id]
+      );
+      const ids = (jugadores || []).map((j) => j.usuario_id);
+      if (ids.length > 0) {
+        enviarPushAUsuarios(ids, {
+          titulo: `💬 Mensaje de tu DM en "${partida.titulo}"`,
+          cuerpo: `${req.usuario.nombre}: ${preview}`,
+          url: '/'
+        });
+      }
+    } else {
+      // Jugador (o Admin) escribe -> Push al DM de la mesa
+      if (Number(partida.dungeon_master_id) !== Number(req.usuario.id)) {
+        enviarPushAUsuarios([partida.dungeon_master_id], {
+          titulo: `💬 Mensaje en tu mesa "${partida.titulo}"`,
+          cuerpo: `${req.usuario.nombre}: ${preview}`,
+          url: '/'
+        });
+      }
+    }
+
+    res.status(201).json({ ok: true, id: insertRes.insertId });
+  } catch (err) {
+    console.error('Error enviando mensaje en mesa:', err);
+    res.status(500).json({ error: 'No se pudo enviar el mensaje.' });
+  }
+});
+
+// 3. Eliminar mensaje (autor, DM de la mesa o Admin)
+router.delete('/mensajes/:msgId', verificarToken, async (req, res) => {
+  const msgId = parseInt(req.params.msgId, 10);
+  if (!msgId || isNaN(msgId)) return res.status(400).json({ error: 'ID inválido.' });
+
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT m.id, m.partida_id, m.usuario_id, p.dungeon_master_id
+       FROM partidas_mensajes m
+       JOIN partidas p ON m.partida_id = p.id
+       WHERE m.id = ? LIMIT 1`,
+      [msgId]
+    );
+    if (!rows || rows.length === 0) return res.status(404).json({ error: 'Mensaje no encontrado.' });
+
+    const m = rows[0];
+    const esAdmin = req.usuario.rol === 'admin' || req.usuario.rol === 'superadmin';
+    const puedeBorrar =
+      Number(m.usuario_id) === Number(req.usuario.id) ||
+      Number(m.dungeon_master_id) === Number(req.usuario.id) ||
+      esAdmin;
+
+    if (!puedeBorrar) {
+      return res.status(403).json({ error: 'No tenés permiso para borrar este mensaje.' });
+    }
+
+    await db.promise().query('DELETE FROM partidas_mensajes WHERE id = ?', [msgId]);
+    const io = req.app.get('io');
+    if (io) io.emit('actualizacion-chat-mesa', { partidaId: m.partida_id });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Error eliminando mensaje de mesa:', err);
+    res.status(500).json({ error: 'No se pudo borrar el mensaje.' });
+  }
+});

@@ -8,6 +8,7 @@ import EvaluarMesaModal from './EvaluarMesaModal';
 import { obtenerPortadaSistema } from '../utils/portadasSistemas';
 import NombreConMarco from './NombreConMarco';
 import PersonajesPregenerados from './PersonajesPregenerados';
+import ChatMesa from './ChatMesa';
 
 const CONFIG_TEMAS = {
   "Fantasía Medieval": { color: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/30", hoverBorder: "hover:border-amber-500/30", hoverText: "group-hover:text-amber-400", icon: "🏰" },
@@ -1804,6 +1805,16 @@ function Partida(props) {
                   puedeGestionar={soyElMaster || soyAdmin}
                   esTitular={Boolean(anotado)}
                   usuarioIdActual={usuarioIdActual}
+                  eventoEsPasado={Boolean(props.eventoEsPasado)}
+                />
+              )}
+
+              {(soyElMaster || soyAdmin || anotado || estoyEnEspera) && (
+                <ChatMesa
+                  partidaId={props.id}
+                  usuarioIdActual={usuarioIdActual}
+                  soyElMaster={soyElMaster}
+                  soyAdmin={soyAdmin}
                   eventoEsPasado={Boolean(props.eventoEsPasado)}
                 />
               )}

@@ -188,6 +188,18 @@ const asegurarMultiClub = async () => {
           INDEX idx_pj_usuario (elegido_por_usuario_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
       `);
+
+      // 💬 Tabla de mensajes / chat bidireccional de cada mesa (DM <-> Jugadores)
+      await promiseDb.query(`
+        CREATE TABLE IF NOT EXISTS partidas_mensajes (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          partida_id INT NOT NULL,
+          usuario_id INT NOT NULL,
+          mensaje TEXT NOT NULL,
+          creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_pm_partida (partida_id, creado_en)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+      `);
     }
   } catch (err) {
     console.warn('Nota sobre usuarios.rol / club_id:', err.message);
