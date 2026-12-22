@@ -170,6 +170,24 @@ const asegurarMultiClub = async () => {
           INDEX idx_inv_token (token_reclamo)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
       `);
+
+      // 🧙‍♂️ Tabla de personajes pregenerados en PDF por mesa
+      await promiseDb.query(`
+        CREATE TABLE IF NOT EXISTS personajes_pregenerados (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          partida_id INT NOT NULL,
+          nombre VARCHAR(120) NOT NULL,
+          descripcion VARCHAR(255) NULL,
+          nombre_archivo VARCHAR(200) NOT NULL,
+          pdf_data LONGBLOB NOT NULL,
+          tamano_bytes INT NOT NULL DEFAULT 0,
+          elegido_por_usuario_id INT NULL,
+          elegido_en DATETIME NULL,
+          creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_pj_partida (partida_id),
+          INDEX idx_pj_usuario (elegido_por_usuario_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+      `);
     }
   } catch (err) {
     console.warn('Nota sobre usuarios.rol / club_id:', err.message);

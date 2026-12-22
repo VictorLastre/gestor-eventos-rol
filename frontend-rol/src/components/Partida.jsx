@@ -7,6 +7,7 @@ import { obtenerRangoDM } from '../utils/rangoHonor';
 import EvaluarMesaModal from './EvaluarMesaModal';
 import { obtenerPortadaSistema } from '../utils/portadasSistemas';
 import NombreConMarco from './NombreConMarco';
+import PersonajesPregenerados from './PersonajesPregenerados';
 
 const CONFIG_TEMAS = {
   "Fantasía Medieval": { color: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/30", hoverBorder: "hover:border-amber-500/30", hoverText: "group-hover:text-amber-400", icon: "🏰" },
@@ -1796,6 +1797,16 @@ function Partida(props) {
                   )}
                 </div>
               </div>
+
+              {!esJuegoMesa && (
+                <PersonajesPregenerados
+                  partidaId={props.id}
+                  puedeGestionar={soyElMaster || soyAdmin}
+                  esTitular={Boolean(anotado)}
+                  usuarioIdActual={usuarioIdActual}
+                  eventoEsPasado={Boolean(props.eventoEsPasado)}
+                />
+              )}
 
               {soyElMaster && !props.eventoEsPasado && (
                 <div className="mb-10">

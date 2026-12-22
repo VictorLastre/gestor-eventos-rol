@@ -81,7 +81,7 @@ app.use(cors({
   credentials: true
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: '8mb' }));
 
 // Ruta de supervivencia del backend
 app.get('/api', (req, res) => {

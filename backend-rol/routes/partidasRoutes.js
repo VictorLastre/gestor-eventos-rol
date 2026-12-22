@@ -480,6 +480,13 @@ router.delete('/:id/inscripciones', verificarToken, (req, res) => {
         return res.status(200).send('Has salido de la lista de espera.');
       }
       
+      // Si el jugador tenía un personaje pregenerado elegido en esta mesa, liberarlo automáticamente
+      db.query(
+        'UPDATE personajes_pregenerados SET elegido_por_usuario_id = NULL, elegido_en = NULL WHERE partida_id = ? AND elegido_por_usuario_id = ?',
+        [idPartida, idUsuario],
+        () => {}
+      );
+
       const tipoMesaLog = etiqueta === 'Juegos de Mesa' ? 'ABANDONAR_JUEGO' : 'ABANDONAR_MESA';
       registrarLog(req.usuario, tipoMesaLog, `Se retiró de la mesa de ${etiqueta} "${titulo}".`);
 
@@ -1287,4 +1294,260 @@ router.put('/:id/inscripciones/confirmar', verificarToken, (req, res) => {
 
     res.json({ mensaje: '¡Cupo confirmado!' });
   });
+});
+
+// =========================================================================
+// 🧙‍♂️ PERSONAJES PREGENERADOS (PDF) POR MESA
+// =========================================================================
+
+// 1. Listar personajes pregenerados de una mesa (sin el blob binario)
+router.get('/:id/personajes', verificarToken, async (req, res) => {
+  const partidaId = parseInt(req.params.id, 10);
+  if (!partidaId || isNaN(partidaId)) {
+    return res.status(400).json({ error: 'ID de mesa inválido.' });
+  }
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT pj.id, pj.partida_id, pj.nombre, pj.descripcion, pj.nombre_archivo,
+              pj.tamano_bytes, pj.elegido_por_usuario_id, pj.elegido_en, pj.creado_en,
+              u.nombre AS elegido_por_nombre
+       FROM personajes_pregenerados pj
+       LEFT JOIN usuarios u ON pj.elegido_por_usuario_id = u.id
+       WHERE pj.partida_id = ?
+       ORDER BY pj.id ASC`,
+      [partidaId]
+    );
+    res.json(rows || []);
+  } catch (err) {
+    console.error('Error listando personajes pregenerados:', err);
+    res.status(500).json({ error: 'No se pudieron cargar los personajes pregenerados.' });
+  }
+});
+
+// 2. Subir un personaje pregenerado en PDF (Solo DM de la mesa o Admin)
+router.post('/:id/personajes', verificarToken, async (req, res) => {
+  const partidaId = parseInt(req.params.id, 10);
+  const { nombre, descripcion, nombre_archivo, pdf_base64 } = req.body || {};
+
+  if (!partidaId || isNaN(partidaId)) {
+    return res.status(400).json({ error: 'ID de mesa inválido.' });
+  }
+  const nombreLimpio = String(nombre || '').trim().slice(0, 120);
+  const descLimpia = descripcion ? String(descripcion).trim().slice(0, 255) : null;
+  const archivoLimpio = String(nombre_archivo || 'personaje.pdf').replace(/[^a-zA-Z0-9._\- ]/g, '_').slice(0, 200);
+
+  if (!nombreLimpio) {
+    return res.status(400).json({ error: 'Ingresá el nombre del personaje.' });
+  }
+  if (!pdf_base64 || typeof pdf_base64 !== 'string') {
+    return res.status(400).json({ error: 'Debés adjuntar un archivo PDF.' });
+  }
+
+  try {
+    const [partidas] = await db.promise().query(
+      'SELECT id, evento_id, dungeon_master_id FROM partidas WHERE id = ? LIMIT 1',
+      [partidaId]
+    );
+    if (!partidas || partidas.length === 0) {
+      return res.status(404).json({ error: 'Mesa no encontrada.' });
+    }
+    const partida = partidas[0];
+    const esAdmin = req.usuario.rol === 'admin' || req.usuario.rol === 'superadmin';
+    if (Number(partida.dungeon_master_id) !== Number(req.usuario.id) && !esAdmin) {
+      return res.status(403).json({ error: 'Solo el Director de Juego de esta mesa o un Administrador puede cargar personajes.' });
+    }
+
+    const [[conteo]] = await db.promise().query(
+      'SELECT COUNT(*) AS total FROM personajes_pregenerados WHERE partida_id = ?',
+      [partidaId]
+    );
+    if (Number(conteo?.total || 0) >= 12) {
+      return res.status(400).json({ error: 'Máximo 12 personajes pregenerados por mesa.' });
+    }
+
+    const base64Puro = pdf_base64.includes(',') ? pdf_base64.split(',').pop() : pdf_base64;
+    const buffer = Buffer.from(base64Puro, 'base64');
+
+    const MAX_PDF_BYTES = 5 * 1024 * 1024; // 5 MB
+    if (!buffer || buffer.length < 10) {
+      return res.status(400).json({ error: 'El archivo PDF está vacío o dañado.' });
+    }
+    if (buffer.length > MAX_PDF_BYTES) {
+      return res.status(400).json({ error: 'El PDF supera el límite de 5 MB por personaje.' });
+    }
+    // Verificar firma mágica %PDF-
+    if (buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+      return res.status(400).json({ error: 'El archivo seleccionado no es un PDF válido.' });
+    }
+
+    const [insertRes] = await db.promise().query(
+      `INSERT INTO personajes_pregenerados (partida_id, nombre, descripcion, nombre_archivo, pdf_data, tamano_bytes)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [partidaId, nombreLimpio, descLimpia, archivoLimpio, buffer, buffer.length]
+    );
+
+    const io = req.app.get('io');
+    if (io) emitirAClub(io, 'actualizacion-mesas', { eventoId: parseInt(partida.evento_id) });
+
+    res.status(201).json({
+      id: insertRes.insertId,
+      nombre: nombreLimpio,
+      mensaje: `Personaje "${nombreLimpio}" cargado con éxito.`
+    });
+  } catch (err) {
+    console.error('Error subiendo personaje PDF:', err);
+    res.status(500).json({ error: 'No se pudo subir el archivo PDF del personaje.' });
+  }
+});
+
+// 3. Ver / Descargar PDF de un personaje pregenerado
+router.get('/personajes/:pjId/pdf', verificarToken, async (req, res) => {
+  const pjId = parseInt(req.params.pjId, 10);
+  if (!pjId || isNaN(pjId)) return res.status(400).json({ error: 'ID inválido.' });
+
+  try {
+    const [rows] = await db.promise().query(
+      'SELECT nombre_archivo, pdf_data FROM personajes_pregenerados WHERE id = ? LIMIT 1',
+      [pjId]
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ error: 'Personaje no encontrado.' });
+    }
+    const nombreSeguro = String(rows[0].nombre_archivo || 'personaje.pdf').replace(/[^a-zA-Z0-9._\- ]/g, '_');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${nombreSeguro}"`);
+    res.send(rows[0].pdf_data);
+  } catch (err) {
+    console.error('Error sirviendo PDF de personaje:', err);
+    res.status(500).json({ error: 'No se pudo abrir el PDF.' });
+  }
+});
+
+// 4. Elegir un personaje pregenerado (Jugador titular de la mesa; 1 PJ por jugador)
+router.post('/personajes/:pjId/elegir', verificarToken, async (req, res) => {
+  const pjId = parseInt(req.params.pjId, 10);
+  if (!pjId || isNaN(pjId)) return res.status(400).json({ error: 'ID inválido.' });
+
+  try {
+    const [pjs] = await db.promise().query(
+      `SELECT pj.id, pj.partida_id, pj.nombre, pj.elegido_por_usuario_id, p.evento_id
+       FROM personajes_pregenerados pj
+       JOIN partidas p ON pj.partida_id = p.id
+       WHERE pj.id = ? LIMIT 1`,
+      [pjId]
+    );
+    if (!pjs || pjs.length === 0) {
+      return res.status(404).json({ error: 'Personaje no encontrado.' });
+    }
+    const pj = pjs[0];
+
+    // Verificar que el jugador esté inscripto como titular en la mesa
+    const [insc] = await db.promise().query(
+      "SELECT id, estado FROM inscripciones WHERE partida_id = ? AND usuario_id = ? LIMIT 1",
+      [pj.partida_id, req.usuario.id]
+    );
+    if (!insc || insc.length === 0 || insc[0].estado === 'espera') {
+      return res.status(403).json({ error: 'Debés estar inscripto como titular en esta mesa para elegir un personaje.' });
+    }
+
+    if (pj.elegido_por_usuario_id && Number(pj.elegido_por_usuario_id) !== Number(req.usuario.id)) {
+      return res.status(409).json({ error: 'Ese personaje ya fue elegido por otro aventurero.' });
+    }
+
+    // Liberar cualquier otro PJ que este mismo jugador hubiera elegido antes en la misma mesa
+    await db.promise().query(
+      'UPDATE personajes_pregenerados SET elegido_por_usuario_id = NULL, elegido_en = NULL WHERE partida_id = ? AND elegido_por_usuario_id = ?',
+      [pj.partida_id, req.usuario.id]
+    );
+
+    const [upd] = await db.promise().query(
+      'UPDATE personajes_pregenerados SET elegido_por_usuario_id = ?, elegido_en = NOW() WHERE id = ? AND (elegido_por_usuario_id IS NULL OR elegido_por_usuario_id = ?)',
+      [req.usuario.id, pjId, req.usuario.id]
+    );
+    if (upd.affectedRows === 0) {
+      return res.status(409).json({ error: 'Otro jugador acaba de elegir este personaje.' });
+    }
+
+    const io = req.app.get('io');
+    if (io) emitirAClub(io, 'actualizacion-mesas', { eventoId: parseInt(pj.evento_id) });
+
+    res.json({ ok: true, mensaje: `¡Elegiste a "${pj.nombre}" para esta aventura!` });
+  } catch (err) {
+    console.error('Error eligiendo personaje:', err);
+    res.status(500).json({ error: 'No se pudo reservar el personaje.' });
+  }
+});
+
+// 5. Liberar un personaje elegido (el propio jugador, el DM o un Admin)
+router.post('/personajes/:pjId/liberar', verificarToken, async (req, res) => {
+  const pjId = parseInt(req.params.pjId, 10);
+  if (!pjId || isNaN(pjId)) return res.status(400).json({ error: 'ID inválido.' });
+
+  try {
+    const [pjs] = await db.promise().query(
+      `SELECT pj.id, pj.elegido_por_usuario_id, p.dungeon_master_id, p.evento_id
+       FROM personajes_pregenerados pj
+       JOIN partidas p ON pj.partida_id = p.id
+       WHERE pj.id = ? LIMIT 1`,
+      [pjId]
+    );
+    if (!pjs || pjs.length === 0) return res.status(404).json({ error: 'Personaje no encontrado.' });
+
+    const pj = pjs[0];
+    const esAdmin = req.usuario.rol === 'admin' || req.usuario.rol === 'superadmin';
+    const puedeLiberar =
+      Number(pj.elegido_por_usuario_id) === Number(req.usuario.id) ||
+      Number(pj.dungeon_master_id) === Number(req.usuario.id) ||
+      esAdmin;
+
+    if (!puedeLiberar) {
+      return res.status(403).json({ error: 'No tenés permiso para liberar este personaje.' });
+    }
+
+    await db.promise().query(
+      'UPDATE personajes_pregenerados SET elegido_por_usuario_id = NULL, elegido_en = NULL WHERE id = ?',
+      [pjId]
+    );
+
+    const io = req.app.get('io');
+    if (io) emitirAClub(io, 'actualizacion-mesas', { eventoId: parseInt(pj.evento_id) });
+
+    res.json({ ok: true, mensaje: 'Personaje liberado.' });
+  } catch (err) {
+    console.error('Error liberando personaje:', err);
+    res.status(500).json({ error: 'No se pudo liberar el personaje.' });
+  }
+});
+
+// 6. Eliminar un personaje pregenerado (Solo DM o Admin)
+router.delete('/personajes/:pjId', verificarToken, async (req, res) => {
+  const pjId = parseInt(req.params.pjId, 10);
+  if (!pjId || isNaN(pjId)) return res.status(400).json({ error: 'ID inválido.' });
+
+  try {
+    const [pjs] = await db.promise().query(
+      `SELECT pj.id, p.dungeon_master_id, p.evento_id
+       FROM personajes_pregenerados pj
+       JOIN partidas p ON pj.partida_id = p.id
+       WHERE pj.id = ? LIMIT 1`,
+      [pjId]
+    );
+    if (!pjs || pjs.length === 0) return res.status(404).json({ error: 'Personaje no encontrado.' });
+
+    const pj = pjs[0];
+    const esAdmin = req.usuario.rol === 'admin' || req.usuario.rol === 'superadmin';
+    if (Number(pj.dungeon_master_id) !== Number(req.usuario.id) && !esAdmin) {
+      return res.status(403).json({ error: 'Solo el Director de Juego o un Administrador puede eliminar personajes.' });
+    }
+
+    await db.promise().query('DELETE FROM personajes_pregenerados WHERE id = ?', [pjId]);
+
+    const io = req.app.get('io');
+    if (io) emitirAClub(io, 'actualizacion-mesas', { eventoId: parseInt(pj.evento_id) });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Error eliminando personaje:', err);
+    res.status(500).json({ error: 'No se pudo eliminar el personaje.' });
+  }
 });
