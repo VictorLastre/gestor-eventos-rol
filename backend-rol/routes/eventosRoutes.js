@@ -133,7 +133,7 @@ router.get('/:id/partidas', verificarToken, (req, res) => {
       IF(p.codigo_privado IS NOT NULL AND p.codigo_privado != '', 1, 0) AS es_privada,
       IF(p.dungeon_master_id = ?, p.codigo_privado, NULL) AS codigo_privado,
       u.nombre AS dmNombre, u.nombre_completo AS dm_nombre_completo, IFNULL(u.es_beta_tester, 0) AS dm_es_beta_tester, 
-      (SELECT COUNT(*) FROM inscripciones WHERE partida_id = p.id AND (estado != 'espera' OR estado IS NULL)) AS jugadoresIniciales,
+      ((SELECT COUNT(*) FROM inscripciones WHERE partida_id = p.id AND (estado != 'espera' OR estado IS NULL)) + (SELECT COUNT(*) FROM invitados_qr WHERE partida_id = p.id AND usuario_id IS NULL)) AS jugadoresIniciales,
       (SELECT COUNT(*) FROM inscripciones WHERE partida_id = p.id AND estado = 'espera') AS suplentesIniciales,
       (SELECT COUNT(*) FROM inscripciones WHERE partida_id = p.id AND usuario_id = ? AND (estado != 'espera' OR estado IS NULL)) AS anotadoInicialmente,
       (SELECT COUNT(*) FROM inscripciones WHERE partida_id = p.id AND usuario_id = ? AND estado = 'espera') AS enEsperaInicialmente,

@@ -154,6 +154,22 @@ const asegurarMultiClub = async () => {
       if (!await columnaExiste('usuarios', 'es_beta_tester')) {
         await promiseDb.query('ALTER TABLE usuarios ADD COLUMN es_beta_tester TINYINT(1) NOT NULL DEFAULT 0');
       }
+
+      // 🎟️ Tabla de invitados presenciales por QR (pueden reclamar su lugar y honor al registrarse)
+      await promiseDb.query(`
+        CREATE TABLE IF NOT EXISTS invitados_qr (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          partida_id INT NOT NULL,
+          evento_id INT NOT NULL,
+          club_id INT NOT NULL DEFAULT 1,
+          nombre_invitado VARCHAR(80) NOT NULL,
+          token_reclamo VARCHAR(64) NOT NULL UNIQUE,
+          usuario_id INT NULL,
+          creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_inv_partida (partida_id),
+          INDEX idx_inv_token (token_reclamo)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+      `);
     }
   } catch (err) {
     console.warn('Nota sobre usuarios.rol / club_id:', err.message);

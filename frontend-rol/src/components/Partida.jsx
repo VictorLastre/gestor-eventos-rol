@@ -1585,6 +1585,7 @@ function Partida(props) {
                           <div key={idx} className="relative flex items-center gap-1 group/player">
                             <span 
                               onClick={() => {
+                                if (jugador.es_invitado_qr) return;
                                 if (props.eventoEsPasado && (anotado || soyElMaster)) {
                                   setMostrarEvaluar(true);
                                 } else if (props.setVista && jugador.id) {
@@ -1592,11 +1593,16 @@ function Partida(props) {
                                   setModalAbierto(false);
                                 }
                               }}
-                              className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border flex items-center gap-2 cursor-pointer hover:scale-105 transition-transform ${estilosRol}`}
-                              title={esPendiente ? "Aventurero pendiente de confirmar su lugar" : (soyElMaster || soyAdmin ? `Nombre real: ${nombreRealJugador}` : "Ver Perfil")}
+                              className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border flex items-center gap-2 ${jugador.es_invitado_qr ? 'cursor-default' : 'cursor-pointer hover:scale-105'} transition-transform ${estilosRol}`}
+                              title={jugador.es_invitado_qr ? "Invitado presencial por QR (aún sin cuenta registrada)" : esPendiente ? "Aventurero pendiente de confirmar su lugar" : (soyElMaster || soyAdmin ? `Nombre real: ${nombreRealJugador}` : "Ver Perfil")}
                             >
-                              <span className="text-base">{iconoRol}</span> 
+                              <span className="text-base">{jugador.es_invitado_qr ? '🎟️' : iconoRol}</span> 
                               <NombreConMarco nombre={jugador.nombre} esBeta={Boolean(jugador.es_beta_tester)} tamano="xs" />
+                              {jugador.es_invitado_qr && (
+                                <span className="text-[8px] bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 px-1.5 py-0.5 rounded ml-1">
+                                  Invitado QR
+                                </span>
+                              )}
                               {Boolean(jugador.es_visitante) && (
                                 <span
                                   className="text-[8px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded ml-1"
@@ -1628,6 +1634,15 @@ function Partida(props) {
                               // Antes del evento: NO se muestra ningún botón ni check de asistencia
                               if (esAntes) {
                                 return null;
+                              }
+
+                              // Invitado QR ya viene marcado como presente (sin botones de expulsar/editar asistencia manual)
+                              if (jugador.es_invitado_qr) {
+                                return (
+                                  <span className="px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider border flex items-center gap-1 bg-emerald-500/15 text-emerald-400 border-emerald-500/30">
+                                    ✅ Presente
+                                  </span>
+                                );
                               }
 
                               // Después del evento (cerrada): no se puede modificar la asistencia, solo badges estáticos de lectura

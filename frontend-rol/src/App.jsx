@@ -97,13 +97,16 @@ function App() {
       .catch(() => {});
   }, [usuarioLogueado?.id, usuarioLogueado?.es_beta_tester, appInstalada]);
 
-  // 📱 ASISTENCIA POR QR: capturar ?qr_asistencia=<token> y confirmar al estar logueado
+  // 📱 ASISTENCIA POR QR: capturar ?qr_asistencia=<token> (soporta usuarios logueados Y walk-ins invitados)
+  const [qrPendienteInvitado, setQrPendienteInvitado] = useState(null);
+
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const qrToken = params.get('qr_asistencia');
       if (qrToken) {
         sessionStorage.setItem('qr_asistencia_pendiente', qrToken);
+        setQrPendienteInvitado(qrToken);
         params.delete('qr_asistencia');
         const nuevaUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
         window.history.replaceState(window.history.state, '', nuevaUrl);
@@ -111,11 +114,164 @@ function App() {
     } catch (_) {}
   }, []);
 
+  // 🎟️ Flujo para visitante SIN sesión que escanea el QR de una mesa
+  useEffect(() => {
+    if (usuarioLogueado) return;
+    const qrToken = qrPendienteInvitado || sessionStorage.getItem('qr_asistencia_pendiente');
+    if (!qrToken) return;
+
+    let cancelado = false;
+    fetch(`/api/partidas/qr-info?token=${encodeURIComponent(qrToken)}`)
+      .then(async (res) => ({ ok: res.ok, data: await res.json() }))
+      .then(async ({ ok, data }) => {
+        if (cancelado) return;
+        if (!ok) {
+          sessionStorage.removeItem('qr_asistencia_pendiente');
+          setQrPendienteInvitado(null);
+          return Swal.fire({
+            title: 'QR de Asistencia',
+            text: data.error || 'El código QR no es válido o venció.',
+            icon: 'warning',
+            background: '#09090b',
+            color: '#fff',
+          });
+        }
+
+        if (data.hay_cupo) {
+          const decision = await Swal.fire({
+            title: `🎲 ${data.titulo}`,
+            html: `
+              <p class="text-xs text-zinc-300 mb-2">Dirige: <b class="text-emerald-400">${data.dm_nombre}</b></p>
+              <p class="text-xs text-emerald-300 font-bold mb-3">✅ Hay ${data.lugares_libres} ${data.lugares_libres === 1 ? 'lugar disponible' : 'lugares disponibles'} en esta mesa.</p>
+              <p class="text-xs text-zinc-400">Podés sumarte ahora mismo como <b>Invitado</b> o iniciar sesión si ya tenés cuenta en Rol La Pampa.</p>
+            `,
+            showDenyButton: true,
+            showCancelButton: true,
+            confirmButtonText: '🎟️ Sumarme como Invitado',
+            denyButtonText: '🔑 Ya tengo cuenta',
+            cancelButtonText: 'Cancelar',
+            background: '#09090b',
+            color: '#fff',
+            confirmButtonColor: '#10b981',
+            denyButtonColor: '#6366f1',
+            cancelButtonColor: '#27272a',
+          });
+
+          if (decision.isConfirmed) {
+            const { value: nombreInvitado } = await Swal.fire({
+              title: '🎟️ Sumarte como Invitado',
+              html: `<p class="text-xs text-zinc-300 mb-2">Escribí tu nombre o apodo para ocupar tu lugar en <b>${data.titulo}</b>:</p>`,
+              input: 'text',
+              inputPlaceholder: 'Ej: Lucas / Thorin',
+              showCancelButton: true,
+              confirmButtonText: 'Confirmar asistencia',
+              cancelButtonText: 'Cancelar',
+              background: '#09090b',
+              color: '#fff',
+              confirmButtonColor: '#10b981',
+              inputValidator: (v) => (!v || v.trim().length < 2 ? 'Escribí al menos 2 letras.' : undefined),
+            });
+
+            if (nombreInvitado) {
+              const rInv = await fetch('/api/partidas/asistencia-qr-invitado', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: qrToken, nombre_invitado: nombreInvitado.trim() }),
+              });
+              const dInv = await rInv.json();
+              sessionStorage.removeItem('qr_asistencia_pendiente');
+              setQrPendienteInvitado(null);
+
+              if (rInv.ok) {
+                if (dInv.token_reclamo) {
+                  localStorage.setItem('qr_invitado_reclamo', dInv.token_reclamo);
+                }
+                const reg = await Swal.fire({
+                  title: '✅ ¡Ya estás en la mesa!',
+                  html: `
+                    <p class="text-sm text-zinc-200 mb-2">Quedaste anotado como invitado en <b>${dInv.titulo_mesa}</b>.</p>
+                    <p class="text-xs text-emerald-400 font-bold">¿Querés crear tu cuenta ahora? Tu asistencia se vinculará automáticamente para que puedas recibir tu Honor y medallas.</p>
+                  `,
+                  icon: 'success',
+                  showCancelButton: true,
+                  confirmButtonText: '✨ Registrarme ahora',
+                  cancelButtonText: 'Más tarde',
+                  background: '#09090b',
+                  color: '#fff',
+                  confirmButtonColor: '#10b981',
+                  cancelButtonColor: '#27272a',
+                });
+                if (reg.isConfirmed) {
+                  cambiarVistaInvitado('registro');
+                }
+              } else {
+                Swal.fire({ title: 'Aviso', text: dInv.error || 'No se pudo completar.', icon: 'warning', background: '#09090b', color: '#fff' });
+              }
+            }
+          } else if (decision.isDenied) {
+            setQrPendienteInvitado(null);
+            cambiarVistaInvitado('login');
+          } else {
+            sessionStorage.removeItem('qr_asistencia_pendiente');
+            setQrPendienteInvitado(null);
+          }
+        } else {
+          // Mesa completa: solo inscriptos con cuenta pueden confirmar
+          const resLogin = await Swal.fire({
+            title: `🎲 ${data.titulo}`,
+            text: 'Esta mesa está completa. Iniciá sesión con tu cuenta para confirmar tu asistencia si sos titular.',
+            icon: 'info',
+            showCancelButton: true,
+            confirmButtonText: '🔑 Iniciar Sesión',
+            cancelButtonText: 'Cerrar',
+            background: '#09090b',
+            color: '#fff',
+            confirmButtonColor: '#10b981',
+          });
+          setQrPendienteInvitado(null);
+          if (resLogin.isConfirmed) {
+            cambiarVistaInvitado('login');
+          } else {
+            sessionStorage.removeItem('qr_asistencia_pendiente');
+          }
+        }
+      })
+      .catch(() => {});
+
+    return () => { cancelado = true; };
+  }, [usuarioLogueado, qrPendienteInvitado]);
+
+  // ✅ Flujo para usuario LOGUEADO: confirmar QR pendiente o reclamar asistencia previa como invitado
   useEffect(() => {
     if (!usuarioLogueado) return;
+
+    const tokenReclamo = localStorage.getItem('qr_invitado_reclamo');
+    if (tokenReclamo) {
+      localStorage.removeItem('qr_invitado_reclamo');
+      fetchProtegido('/api/partidas/reclamar-invitado', {
+        method: 'POST',
+        body: JSON.stringify({ token_reclamo: tokenReclamo }),
+      })
+        .then(async (res) => {
+          const data = await res.json();
+          if (res.ok && data.ok) {
+            Swal.fire({
+              title: '🏅 ¡Asistencia y Honor Vinculados!',
+              text: data.mensaje,
+              icon: 'success',
+              background: '#09090b',
+              color: '#fff',
+              confirmButtonColor: '#10b981',
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
     const tokenPendiente = sessionStorage.getItem('qr_asistencia_pendiente');
     if (!tokenPendiente) return;
     sessionStorage.removeItem('qr_asistencia_pendiente');
+    setQrPendienteInvitado(null);
 
     fetchProtegido('/api/partidas/confirmar-asistencia-qr', {
       method: 'POST',
@@ -125,7 +281,7 @@ function App() {
         const data = await res.json();
         if (res.ok) {
           Swal.fire({
-            title: '✅ ¡Asistencia Confirmada!',
+            title: data.sumado_automaticamente ? '🎲 ¡Te sumaste a la mesa!' : '✅ ¡Asistencia Confirmada!',
             text: data.mensaje || `Quedaste marcado como presente en "${data.titulo_mesa || 'tu mesa'}".`,
             icon: 'success',
             background: '#09090b',

@@ -45,9 +45,9 @@ function EvaluarMesaModal({ partida, cerrar, usuarioActualId }) {
           });
         }
         
-        // Agregar a los jugadores (excepto a mí mismo)
+        // Agregar a los jugadores registrados (excepto a mí mismo y excluyendo invitados QR aún sin cuenta)
         jugadores.forEach(j => {
-          if (j.id !== usuarioActualId) {
+          if (j.id !== usuarioActualId && !j.es_invitado_qr && j.id > 0) {
             lista.push({
               id: j.id,
               nombre: j.nombre,

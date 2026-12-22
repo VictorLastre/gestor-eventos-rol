@@ -8,6 +8,7 @@ const { JWT_SECRET } = require('../config/jwt');
 const { emitirAClub } = require('../utils/socketNotifier');
 const { enviarPushClub, enviarPushAUsuarios } = require('../utils/push');
 const { verificarRachaDM } = require('../utils/verificarRachaDM');
+const { validarNombreUsuario } = require('../utils/validarNombreUsuario');
 
 const PLAZO_ASISTENCIA_MS = 48 * 60 * 60 * 1000; // 2 días (48 hs) tras el fin del evento
 
@@ -650,7 +651,221 @@ router.get('/:id/qr-asistencia', verificarToken, async (req, res) => {
   }
 });
 
-// 📱 CONFIRMAR ASISTENCIA ESCANEANDO EL QR DE LA MESA (Jugador inscripto)
+// 📱 INFO PÚBLICA DEL QR DE ASISTENCIA (Para jugadores sin sesión o invitados presenciales)
+router.get('/qr-info', async (req, res) => {
+  const token = req.query?.token;
+  const verificado = verificarTokenQRAsistencia(token);
+  if (!verificado) {
+    return res.status(400).json({ error: 'El código QR de asistencia no es válido.' });
+  }
+  const { partidaId, expMs } = verificado;
+  if (Date.now() > expMs) {
+    return res.status(400).json({ error: 'Este código QR expiró (venció el plazo de 2 días tras la jornada).' });
+  }
+
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT p.id, p.titulo, p.cupo, p.evento_id, u.nombre AS dm_nombre,
+              DATE_FORMAT(e.fecha, '%Y-%m-%d') AS fecha, e.hora_inicio, e.hora_fin,
+              IFNULL(e.club_id, 1) AS club_id,
+              (SELECT COUNT(*) FROM inscripciones WHERE partida_id = p.id AND (estado != 'espera' OR estado IS NULL)) AS titulares,
+              (SELECT COUNT(*) FROM invitados_qr WHERE partida_id = p.id AND usuario_id IS NULL) AS invitados
+       FROM partidas p
+       JOIN usuarios u ON p.dungeon_master_id = u.id
+       LEFT JOIN eventos e ON p.evento_id = e.id
+       WHERE p.id = ? LIMIT 1`,
+      [partidaId]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ error: 'La mesa asociada a este QR no existe.' });
+    }
+
+    const p = rows[0];
+    if (p.fecha && p.hora_inicio && p.hora_fin) {
+      const hInicio = String(p.hora_inicio).substring(0, 5);
+      const hFin = String(p.hora_fin).substring(0, 5);
+      const msInicio = Date.parse(`${p.fecha}T${hInicio}:00-03:00`);
+      const msFin = Date.parse(`${p.fecha}T${hFin}:00-03:00`);
+      if (!isNaN(msInicio) && Date.now() < msInicio) {
+        return res.status(400).json({ error: `La asistencia por QR se habilita cuando comienza el evento (${hInicio} hs).` });
+      }
+      if (!isNaN(msFin) && Date.now() > msFin + PLAZO_ASISTENCIA_MS) {
+        return res.status(400).json({ error: 'El plazo de 2 días para confirmar asistencia ya venció.' });
+      }
+    }
+
+    const ocupados = Number(p.titulares || 0) + Number(p.invitados || 0);
+    const lugaresLibres = Math.max(0, Number(p.cupo || 0) - ocupados);
+
+    res.json({
+      partida_id: p.id,
+      titulo: p.titulo,
+      dm_nombre: p.dm_nombre,
+      cupo: Number(p.cupo || 0),
+      ocupados,
+      lugares_libres: lugaresLibres,
+      hay_cupo: lugaresLibres > 0,
+      club_id: p.club_id
+    });
+  } catch (err) {
+    console.error('Error consultando qr-info:', err);
+    res.status(500).json({ error: 'No se pudo consultar la mesa del QR.' });
+  }
+});
+
+// 🎟️ SUMARSE COMO INVITADO POR QR (Sin cuenta aún, cuando quedan lugares libres)
+router.post('/asistencia-qr-invitado', async (req, res) => {
+  const token = req.body?.token;
+  const nombreInvitado = String(req.body?.nombre_invitado || '').trim();
+
+  const verificado = verificarTokenQRAsistencia(token);
+  if (!verificado) {
+    return res.status(400).json({ error: 'El código QR de asistencia no es válido.' });
+  }
+  const { partidaId, expMs } = verificado;
+  if (Date.now() > expMs) {
+    return res.status(400).json({ error: 'Este código QR expiró.' });
+  }
+
+  const checkNombre = validarNombreUsuario(nombreInvitado, 'Tu nombre o apodo');
+  if (!checkNombre.valido) {
+    return res.status(400).json({ error: checkNombre.motivo });
+  }
+
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT p.id, p.titulo, p.cupo, p.evento_id, p.dungeon_master_id,
+              DATE_FORMAT(e.fecha, '%Y-%m-%d') AS fecha, e.hora_inicio, e.hora_fin,
+              IFNULL(e.club_id, 1) AS club_id,
+              (SELECT COUNT(*) FROM inscripciones WHERE partida_id = p.id AND (estado != 'espera' OR estado IS NULL)) AS titulares,
+              (SELECT COUNT(*) FROM invitados_qr WHERE partida_id = p.id AND usuario_id IS NULL) AS invitados
+       FROM partidas p
+       LEFT JOIN eventos e ON p.evento_id = e.id
+       WHERE p.id = ? LIMIT 1`,
+      [partidaId]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ error: 'La mesa asociada a este QR no existe.' });
+    }
+
+    const partida = rows[0];
+    if (partida.fecha && partida.hora_inicio && partida.hora_fin) {
+      const hInicio = String(partida.hora_inicio).substring(0, 5);
+      const hFin = String(partida.hora_fin).substring(0, 5);
+      const msInicio = Date.parse(`${partida.fecha}T${hInicio}:00-03:00`);
+      const msFin = Date.parse(`${partida.fecha}T${hFin}:00-03:00`);
+      if (!isNaN(msInicio) && Date.now() < msInicio) {
+        return res.status(400).json({ error: `La asistencia por QR se habilita cuando comienza el evento (${hInicio} hs).` });
+      }
+      if (!isNaN(msFin) && Date.now() > msFin + PLAZO_ASISTENCIA_MS) {
+        return res.status(400).json({ error: 'El plazo de 2 días para confirmar asistencia ya venció.' });
+      }
+    }
+
+    const ocupados = Number(partida.titulares || 0) + Number(partida.invitados || 0);
+    if (ocupados >= Number(partida.cupo || 0)) {
+      return res.status(400).json({ error: `La mesa "${partida.titulo}" ya no tiene lugares disponibles.` });
+    }
+
+    const tokenReclamo = crypto.randomBytes(24).toString('hex');
+    await db.promise().query(
+      `INSERT INTO invitados_qr (partida_id, evento_id, club_id, nombre_invitado, token_reclamo)
+       VALUES (?, ?, ?, ?, ?)`,
+      [partida.id, partida.evento_id, partida.club_id, nombreInvitado, tokenReclamo]
+    );
+
+    enviarPushAUsuarios([partida.dungeon_master_id], {
+      titulo: '🎟️ Nuevo invitado en tu mesa (QR)',
+      cuerpo: `${nombreInvitado} se sumó como invitado por QR en "${partida.titulo}".`,
+      url: '/'
+    });
+
+    const io = req.app.get('io');
+    if (io) {
+      emitirAClub(io, 'actualizacion-mesas', { eventoId: parseInt(partida.evento_id) });
+    }
+
+    res.status(201).json({
+      ok: true,
+      token_reclamo: tokenReclamo,
+      titulo_mesa: partida.titulo,
+      club_id: partida.club_id,
+      mensaje: `¡Te sumaste como invitado a "${partida.titulo}"! Registrate para guardar tu crónica y recibir tu Honor.`
+    });
+  } catch (err) {
+    console.error('Error registrando invitado QR:', err);
+    res.status(500).json({ error: 'No se pudo registrar tu lugar como invitado.' });
+  }
+});
+
+// 🏅 RECLAMAR ASISTENCIA DE INVITADO QR AL REGISTRARSE O INICIAR SESIÓN
+router.post('/reclamar-invitado', verificarToken, async (req, res) => {
+  const tokenReclamo = String(req.body?.token_reclamo || '').trim();
+  if (!tokenReclamo) {
+    return res.status(400).json({ error: 'Token de reclamo inválido.' });
+  }
+
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT iq.*, p.titulo, p.evento_id
+       FROM invitados_qr iq
+       JOIN partidas p ON iq.partida_id = p.id
+       WHERE iq.token_reclamo = ? AND iq.usuario_id IS NULL
+       LIMIT 1`,
+      [tokenReclamo]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.json({ ok: false, mensaje: 'Este lugar de invitado ya fue reclamado o no existe.' });
+    }
+
+    const inv = rows[0];
+
+    // Vincular invitado con la cuenta real e insertarlo en inscripciones como Presente
+    const [yaInscripto] = await db.promise().query(
+      'SELECT id FROM inscripciones WHERE partida_id = ? AND usuario_id = ? LIMIT 1',
+      [inv.partida_id, req.usuario.id]
+    );
+
+    if (!yaInscripto || yaInscripto.length === 0) {
+      await db.promise().query(
+        "INSERT INTO inscripciones (usuario_id, partida_id, estado, asistencia) VALUES (?, ?, 'confirmada', 'presente')",
+        [req.usuario.id, inv.partida_id]
+      );
+    } else {
+      await db.promise().query(
+        "UPDATE inscripciones SET estado = 'confirmada', asistencia = 'presente' WHERE partida_id = ? AND usuario_id = ?",
+        [inv.partida_id, req.usuario.id]
+      );
+    }
+
+    await db.promise().query(
+      'UPDATE invitados_qr SET usuario_id = ? WHERE id = ?',
+      [req.usuario.id, inv.id]
+    );
+
+    registrarLog(req.usuario, 'RECLAMAR_INVITADO_QR', `Vinculó su asistencia como invitado QR en "${inv.titulo}".`);
+
+    const io = req.app.get('io');
+    if (io) {
+      emitirAClub(io, 'actualizacion-mesas', { eventoId: parseInt(inv.evento_id) });
+      emitirAClub(io, 'actualizacion-usuarios');
+    }
+
+    res.json({
+      ok: true,
+      titulo_mesa: inv.titulo,
+      mensaje: `¡Tu participación en "${inv.titulo}" quedó vinculada a tu cuenta! Ya podés recibir Honor de tu Master y compañeros.`
+    });
+  } catch (err) {
+    console.error('Error reclamando invitado QR:', err);
+    res.status(500).json({ error: 'No se pudo vincular tu asistencia de invitado.' });
+  }
+});
+
+// 📱 CONFIRMAR ASISTENCIA ESCANEANDO EL QR DE LA MESA (Jugador inscripto o auto-suma si hay cupo libre)
 router.post('/confirmar-asistencia-qr', verificarToken, async (req, res) => {
   const token = req.body?.token;
   const verificado = verificarTokenQRAsistencia(token);
@@ -665,7 +880,7 @@ router.post('/confirmar-asistencia-qr', verificarToken, async (req, res) => {
 
   try {
     const [partidas] = await db.promise().query(
-      `SELECT p.id, p.titulo, p.evento_id, p.dungeon_master_id,
+      `SELECT p.id, p.titulo, p.cupo, p.evento_id, p.dungeon_master_id,
               DATE_FORMAT(e.fecha, '%Y-%m-%d') AS fecha,
               e.hora_inicio, e.hora_fin
        FROM partidas p
@@ -697,24 +912,65 @@ router.post('/confirmar-asistencia-qr', verificarToken, async (req, res) => {
       [partidaId, req.usuario.id]
     );
 
-    if (!inscripciones || inscripciones.length === 0) {
-      return res.status(403).json({ error: `No estás inscripto en la mesa "${partida.titulo}".` });
-    }
-    if (inscripciones[0].estado === 'espera') {
-      return res.status(400).json({ error: `Estás en lista de espera en "${partida.titulo}", todavía no sos titular.` });
-    }
+    let sumadoAutomaticamente = false;
 
-    await db.promise().query(
-      "UPDATE inscripciones SET asistencia = 'presente' WHERE partida_id = ? AND usuario_id = ?",
-      [partidaId, req.usuario.id]
-    );
+    if (!inscripciones || inscripciones.length === 0) {
+      // ✨ Si NO estaba inscripto pero quedan lugares libres, sumarlo automáticamente como Presente
+      if (Number(partida.dungeon_master_id) === Number(req.usuario.id)) {
+        return res.status(400).json({ error: 'Sos el Director de Juego de esta mesa.' });
+      }
+
+      const [bloqueo] = await db.promise().query(
+        'SELECT id FROM bloqueos_jugadores WHERE dm_id = ? AND jugador_id = ? LIMIT 1',
+        [partida.dungeon_master_id, req.usuario.id]
+      );
+      if (bloqueo && bloqueo.length > 0) {
+        return res.status(403).json({ error: 'No podés sumarte a esta mesa en este momento.' });
+      }
+
+      const [[conteo]] = await db.promise().query(
+        `SELECT
+           (SELECT COUNT(*) FROM inscripciones WHERE partida_id = ? AND (estado != 'espera' OR estado IS NULL)) AS titulares,
+           (SELECT COUNT(*) FROM invitados_qr WHERE partida_id = ? AND usuario_id IS NULL) AS invitados,
+           (SELECT COUNT(*) FROM inscripciones i JOIN partidas p2 ON i.partida_id = p2.id WHERE p2.evento_id = ? AND i.usuario_id = ? AND (i.estado != 'espera' OR i.estado IS NULL)) AS ya_en_otra_mesa`,
+        [partidaId, partidaId, partida.evento_id, req.usuario.id]
+      );
+
+      if (Number(conteo?.ya_en_otra_mesa || 0) > 0) {
+        return res.status(400).json({ error: 'Ya estás inscripto como titular en otra mesa de esta jornada.' });
+      }
+
+      const ocupados = Number(conteo?.titulares || 0) + Number(conteo?.invitados || 0);
+      if (ocupados >= Number(partida.cupo || 0)) {
+        return res.status(400).json({ error: `La mesa "${partida.titulo}" ya está completa (sin lugares libres).` });
+      }
+
+      await db.promise().query(
+        "INSERT INTO inscripciones (usuario_id, partida_id, estado, asistencia) VALUES (?, ?, 'confirmada', 'presente')",
+        [req.usuario.id, partidaId]
+      );
+      sumadoAutomaticamente = true;
+
+      enviarPushAUsuarios([partida.dungeon_master_id], {
+        titulo: '👤 Nuevo jugador sumado por QR',
+        cuerpo: `${req.usuario.nombre} se sumó a un lugar libre en "${partida.titulo}" y confirmó asistencia.`,
+        url: '/'
+      });
+    } else if (inscripciones[0].estado === 'espera') {
+      return res.status(400).json({ error: `Estás en lista de espera en "${partida.titulo}", todavía no sos titular.` });
+    } else {
+      await db.promise().query(
+        "UPDATE inscripciones SET asistencia = 'presente' WHERE partida_id = ? AND usuario_id = ?",
+        [partidaId, req.usuario.id]
+      );
+    }
 
     await db.promise().query(
       "DELETE FROM reputacion WHERE evaluador_id = ? AND evaluado_id = ? AND partida_id = ? AND etiqueta = 'Falta sin aviso'",
       [partida.dungeon_master_id, req.usuario.id, partidaId]
     );
 
-    registrarLog(req.usuario, 'ASISTENCIA_QR', `Confirmó asistencia por QR en "${partida.titulo}".`);
+    registrarLog(req.usuario, 'ASISTENCIA_QR', sumadoAutomaticamente ? `Se sumó a lugar libre y confirmó asistencia por QR en "${partida.titulo}".` : `Confirmó asistencia por QR en "${partida.titulo}".`);
 
     const io = req.app.get('io');
     if (io) {
@@ -724,8 +980,11 @@ router.post('/confirmar-asistencia-qr', verificarToken, async (req, res) => {
 
     res.json({
       ok: true,
+      sumado_automaticamente: sumadoAutomaticamente,
       titulo_mesa: partida.titulo,
-      mensaje: `¡Asistencia confirmada en "${partida.titulo}"!`
+      mensaje: sumadoAutomaticamente
+        ? `¡Te sumaste a un lugar libre en "${partida.titulo}" y tu asistencia quedó confirmada!`
+        : `¡Asistencia confirmada en "${partida.titulo}"!`
     });
   } catch (err) {
     console.error('Error confirmando asistencia por QR:', err);
@@ -752,7 +1011,31 @@ router.get('/:id/jugadores', verificarToken, (req, res) => {
   `;
   db.query(sql, [req.params.id], (err, resultados) => {
     if (err) return res.status(500).json({ error: 'Error al consultar aventureros.' });
-    res.json(resultados);
+    // Incluir invitados presenciales por QR que aún no reclamaron su cuenta
+    db.query(
+      'SELECT id, nombre_invitado, creado_en FROM invitados_qr WHERE partida_id = ? AND usuario_id IS NULL ORDER BY id ASC',
+      [req.params.id],
+      (errInv, invitados) => {
+        if (!errInv && Array.isArray(invitados) && invitados.length > 0) {
+          const extras = invitados.map((inv) => ({
+            id: -inv.id,
+            nombre: inv.nombre_invitado,
+            nombre_completo: 'Invitado presencial (QR)',
+            email: null,
+            rol: 'invitado',
+            es_beta_tester: 0,
+            club_id: 1,
+            club_nombre: null,
+            es_visitante: 0,
+            estado: 'confirmada',
+            asistencia: 'presente',
+            es_invitado_qr: true
+          }));
+          return res.json([...resultados, ...extras]);
+        }
+        res.json(resultados);
+      }
+    );
   });
 });
 
