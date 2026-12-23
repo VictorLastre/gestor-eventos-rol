@@ -1819,44 +1819,6 @@ function Partida(props) {
                 />
               )}
 
-              {soyElMaster && !props.eventoEsPasado && (
-                <div className="mb-10">
-                  <h4 className="text-[10px] font-black text-sky-500 uppercase tracking-[0.3em] mb-4 flex items-center gap-2">
-                    <span className="w-2 h-2 bg-sky-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(14,165,233,0.8)]"></span> 
-                    Enviar Aviso Push a Jugadores (Solo DM)
-                  </h4>
-                  <div className="bg-sky-950/10 rounded-[2rem] p-6 border border-sky-500/20 shadow-inner space-y-4">
-                    <p className="text-zinc-500 text-xs font-bold leading-relaxed">
-                      Escribe un aviso para tus jugadores. Llegará como notificación push y aviso en el portal a todos los inscritos en la mesa.
-                    </p>
-                    <textarea 
-                      value={mensajeTelegram} 
-                      onChange={e => setMensajeTelegram(e.target.value)} 
-                      placeholder="Ej: Recuerden traer hojas de personaje nivel 3. ¡Nos vemos en el evento!"
-                      rows="3" 
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-2xl py-4 px-5 text-white focus:border-sky-500 outline-none transition-all resize-none font-medium placeholder:text-zinc-700 shadow-inner"
-                    />
-                    <div className="flex justify-end">
-                      <button 
-                        type="button"
-                        onClick={enviarAvisoTelegram}
-                        disabled={enviandoMensaje || cargandoJugadores || listaJugadores.length === 0}
-                        className="bg-sky-600 hover:bg-sky-500 disabled:bg-zinc-800 disabled:text-zinc-600 text-white font-black py-3 px-6 rounded-xl uppercase text-[10px] tracking-wider transition-all select-none active:scale-95 shadow-lg shadow-sky-900/10 flex items-center gap-2"
-                      >
-                        {enviandoMensaje ? (
-                          <>
-                            <span className="w-3.5 h-3.5 border-2 border-white/20 border-t-white rounded-full animate-spin"></span>
-                            Enviando...
-                          </>
-                        ) : (
-                          '📣 Enviar Mensaje'
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
               <div className="mb-10">
                 <h4 className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.3em] mb-4">{esJuegoMesa ? 'Notas del Organizador' : 'El Relato'}</h4>
                 <p className="text-zinc-300 text-lg md:text-xl leading-relaxed italic whitespace-pre-line border-l-4 border-zinc-800 pl-6 py-2">
