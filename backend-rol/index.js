@@ -185,6 +185,9 @@ asegurarTablasCanales();
 const iniciarCronAvisos = require('./cron/avisosSemanales');
 iniciarCronAvisos();
 
+const { iniciarCronRutinaBeta } = require('./cron/rutinaBetaTesters');
+iniciarCronRutinaBeta(app);
+
 server.listen(PUERTO, () => {
   console.log(`⚔️ Asociación de Rol La Pampa activa en el puerto ${PUERTO}`);
   console.log(`🔮 Red telepática inicializada.`);

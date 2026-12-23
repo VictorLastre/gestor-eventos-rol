@@ -20,8 +20,18 @@ export default function CanalBetaTesters({ usuarioLogueado }) {
   const [enviarPush, setEnviarPush] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [confirmandoId, setConfirmandoId] = useState(null);
+  const [kitEstado, setKitEstado] = useState(null);
+  const [procesandoKit, setProcesandoKit] = useState(false);
 
   const esAdmin = usuarioLogueado?.rol === 'admin' || usuarioLogueado?.rol === 'superadmin';
+
+  const cargarEstadoKit = async () => {
+    if (!esAdmin) return;
+    try {
+      const res = await fetchProtegido('/api/canales/beta-kit/estado');
+      if (res.ok) setKitEstado(await res.json());
+    } catch (_) {}
+  };
 
   const cargarCanal = async () => {
     try {
@@ -40,12 +50,120 @@ export default function CanalBetaTesters({ usuarioLogueado }) {
 
   useEffect(() => {
     cargarCanal();
+    cargarEstadoKit();
     const socket = io('/', { path: '/api/socket.io' });
     socket.on('actualizacion-canales', () => {
       cargarCanal();
+      cargarEstadoKit();
     });
     return () => socket.disconnect();
   }, []);
+
+  const crearJornadaPrueba = async () => {
+    setProcesandoKit(true);
+    try {
+      const res = await fetchProtegido('/api/canales/beta-kit/crear-jornada', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        await cargarEstadoKit();
+        Swal.fire({
+          title: '🚀 ¡Jornada de Prueba Lista!',
+          text: data.mensaje,
+          icon: 'success',
+          background: '#09090b',
+          color: '#fff',
+          confirmButtonColor: '#10b981',
+        });
+      } else {
+        Swal.fire({ title: 'Aviso', text: data.error || 'No se pudo crear.', icon: 'warning', background: '#09090b', color: '#fff' });
+      }
+    } catch (e) {
+      if (e !== 'Sesión expirada') console.error(e);
+    } finally {
+      setProcesandoKit(false);
+    }
+  };
+
+  const toggleRutina14Dias = async (activar) => {
+    setProcesandoKit(true);
+    try {
+      const res = await fetchProtegido('/api/canales/beta-kit/rutina', {
+        method: 'POST',
+        body: JSON.stringify({ activar }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        await Promise.all([cargarCanal(), cargarEstadoKit()]);
+        Swal.fire({
+          title: activar ? '🤖 ¡Rutina 14 Días Activada!' : '⏸️ Rutina Pausada',
+          text: data.mensaje,
+          icon: 'success',
+          background: '#09090b',
+          color: '#fff',
+          confirmButtonColor: '#06b6d4',
+        });
+      } else {
+        Swal.fire({ title: 'Error', text: data.error, icon: 'error', background: '#09090b', color: '#fff' });
+      }
+    } catch (e) {
+      if (e !== 'Sesión expirada') console.error(e);
+    } finally {
+      setProcesandoKit(false);
+    }
+  };
+
+  const enviarSiguienteDesafio = async () => {
+    setProcesandoKit(true);
+    try {
+      const res = await fetchProtegido('/api/canales/beta-kit/siguiente-paso', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        await Promise.all([cargarCanal(), cargarEstadoKit()]);
+        Swal.fire({
+          title: '📡 ¡Desafío Enviado!',
+          text: data.mensaje,
+          icon: 'success',
+          background: '#09090b',
+          color: '#fff',
+          confirmButtonColor: '#06b6d4',
+        });
+      } else {
+        Swal.fire({ title: 'Aviso', text: data.error, icon: 'info', background: '#09090b', color: '#fff' });
+      }
+    } catch (e) {
+      if (e !== 'Sesión expirada') console.error(e);
+    } finally {
+      setProcesandoKit(false);
+    }
+  };
+
+  const limpiarJornadaPrueba = async () => {
+    const ok = await Swal.fire({
+      title: '🧹 ¿Limpiar Jornada de Prueba?',
+      text: 'Se eliminarán el evento de prueba, sus 2 mesas, fichas PDF y mensajes de prueba para dejar limpias tus estadísticas reales.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, limpiar todo',
+      cancelButtonText: 'Cancelar',
+      background: '#09090b',
+      color: '#fff',
+      confirmButtonColor: '#ef4444',
+    });
+    if (!ok.isConfirmed) return;
+    setProcesandoKit(true);
+    try {
+      const res = await fetchProtegido('/api/canales/beta-kit/limpiar-jornada', { method: 'DELETE' });
+      const data = await res.json();
+      if (res.ok) {
+        await cargarEstadoKit();
+        Swal.fire({ title: '🧹 ¡Limpio!', text: data.mensaje, icon: 'success', background: '#09090b', color: '#fff', confirmButtonColor: '#10b981' });
+      }
+    } catch (e) {
+      if (e !== 'Sesión expirada') console.error(e);
+    } finally {
+      setProcesandoKit(false);
+    }
+  };
 
   const cargarPlantilla = () => {
     setTitulo(PLANTILLA_AGRADECIMIENTO.titulo);
@@ -178,6 +296,83 @@ export default function CanalBetaTesters({ usuarioLogueado }) {
           </div>
         </div>
       </div>
+
+      {/* 🧪 KIT AUTOMÁTICO DE TESTEO 14 DÍAS (Solo Admin) */}
+      {esAdmin && kitEstado && (
+        <section className="bg-zinc-900/80 border border-emerald-500/30 rounded-[2rem] p-5 sm:p-7 mb-8 shadow-xl space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-black text-emerald-400 uppercase tracking-wider flex items-center gap-2">
+                🧪 Kit Automático de Testeo 14 Días (Google Play)
+              </h2>
+              <p className="text-xs text-zinc-400 mt-1">
+                Prepara en 1 clic la jornada de prueba (2 mesas + 6 fichas PDF + chat inicial) y activa los 5 desafíos Push automáticos cada 3 días a las 18:00 hs.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border ${kitEstado.evento_existe ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}`}>
+                {kitEstado.evento_existe ? '✅ Jornada creada' : '○ Sin jornada'}
+              </span>
+              <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border ${kitEstado.activa ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40 animate-pulse' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}`}>
+                {kitEstado.activa ? `🤖 Rutina ON (${kitEstado.ultimo_paso_enviado}/${kitEstado.total_pasos})` : `⏸️ Rutina OFF (${kitEstado.ultimo_paso_enviado}/${kitEstado.total_pasos})`}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            {!kitEstado.evento_existe ? (
+              <button
+                type="button"
+                disabled={procesandoKit}
+                onClick={crearJornadaPrueba}
+                className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-[10px] uppercase tracking-widest shadow-lg transition-all cursor-pointer"
+              >
+                🚀 Crear Jornada + 2 Mesas + PDFs
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={procesandoKit}
+                onClick={limpiarJornadaPrueba}
+                className="px-4 py-3 rounded-xl bg-red-950/60 hover:bg-red-600 border border-red-500/40 disabled:opacity-50 text-red-300 hover:text-white font-black text-[10px] uppercase tracking-widest transition-all cursor-pointer"
+              >
+                🧹 Limpiar Jornada de Prueba
+              </button>
+            )}
+
+            {!kitEstado.activa ? (
+              <button
+                type="button"
+                disabled={procesandoKit}
+                onClick={() => toggleRutina14Dias(true)}
+                className="px-4 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-black text-[10px] uppercase tracking-widest shadow-lg transition-all cursor-pointer"
+              >
+                🤖 Activar Rutina 14 Días (Envía Desafío #1)
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={procesandoKit}
+                onClick={() => toggleRutina14Dias(false)}
+                className="px-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 disabled:opacity-50 text-zinc-300 font-black text-[10px] uppercase tracking-widest transition-all cursor-pointer"
+              >
+                ⏸️ Pausar Rutina
+              </button>
+            )}
+
+            {kitEstado.ultimo_paso_enviado < kitEstado.total_pasos && kitEstado.ultimo_paso_enviado > 0 && (
+              <button
+                type="button"
+                disabled={procesandoKit}
+                onClick={enviarSiguienteDesafio}
+                className="px-4 py-3 rounded-xl bg-indigo-600/25 hover:bg-indigo-600 border border-indigo-500/40 disabled:opacity-50 text-indigo-300 hover:text-white font-black text-[10px] uppercase tracking-widest transition-all cursor-pointer"
+              >
+                ⏭️ Enviar Desafío #{kitEstado.ultimo_paso_enviado + 1} Ahora
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Compositor para Admins */}
       {esAdmin && (
