@@ -95,7 +95,11 @@ const enviarPushAUsuarios = async (usuarioIds, { titulo, cuerpo, url = '/' }) =>
               endpoint: sub.endpoint,
               keys: { p256dh: sub.p256dh, auth: sub.auth }
             },
-            payload
+            payload,
+            {
+              TTL: 86400,       // 24 hs de retención si el celu está sin señal
+              urgency: 'high'   // ⚡ Prioridad alta en FCM/Android (evita demoras por modo Doze/ahorro de batería)
+            }
           );
           enviados++;
         } catch (err) {
