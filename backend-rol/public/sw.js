@@ -1,5 +1,5 @@
 // Service Worker para PWA / Google Play (TWA) + Notificaciones Push + Pantalla Offline limpia
-const OFFLINE_CACHE = 'rollapampa-offline-v1';
+const OFFLINE_CACHE = 'rollapampa-offline-v2';
 const OFFLINE_URL = '/offline.html';
 
 self.addEventListener('install', (event) => {
@@ -56,22 +56,50 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// Abrir o enfocar la app al tocar la notificación
+// Abrir o enfocar la app al tocar la notificación (compatible con Android TWA, Chrome y escritorio)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || '/';
+  const rawUrl = event.notification.data?.url || '/';
+  const targetUrl = new URL(rawUrl, self.location.origin).href;
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url.includes(self.location.origin) && 'focus' in client) {
-          return client.focus();
+    (async () => {
+      try {
+        const clientList = await self.clients.matchAll({
+          type: 'window',
+          includeUncontrolled: true
+        });
+
+        // Priorizar una ventana del mismo origen ya visible; si no, cualquiera del origen
+        const visibleClient = clientList.find(
+          (c) => c.url && c.url.startsWith(self.location.origin) && c.visibilityState === 'visible'
+        );
+        const anyOriginClient = clientList.find(
+          (c) => c.url && c.url.startsWith(self.location.origin)
+        );
+        const chosen = visibleClient || anyOriginClient;
+
+        if (chosen) {
+          try {
+            if (rawUrl !== '/' && chosen.url !== targetUrl && 'navigate' in chosen) {
+              await chosen.navigate(targetUrl);
+            }
+            if ('focus' in chosen) {
+              await chosen.focus();
+              return;
+            }
+          } catch {
+            // En Android TWA un cliente suspendido puede rechazar focus(); caemos a openWindow
+          }
         }
+      } catch {
+        // Ignoramos error de matchAll y abrimos ventana nueva
       }
+
       if (self.clients.openWindow) {
         return self.clients.openWindow(targetUrl);
       }
       return undefined;
-    })
+    })()
   );
 });
