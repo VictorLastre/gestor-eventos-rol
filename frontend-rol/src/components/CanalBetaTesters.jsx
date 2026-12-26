@@ -23,10 +23,10 @@ export default function CanalBetaTesters({ usuarioLogueado }) {
   const [kitEstado, setKitEstado] = useState(null);
   const [procesandoKit, setProcesandoKit] = useState(false);
 
-  const esAdmin = usuarioLogueado?.rol === 'admin' || usuarioLogueado?.rol === 'superadmin';
+  const esSuperAdmin = usuarioLogueado?.rol === 'superadmin';
 
   const cargarEstadoKit = async () => {
-    if (!esAdmin) return;
+    if (!esSuperAdmin) return;
     try {
       const res = await fetchProtegido('/api/canales/beta-kit/estado');
       if (res.ok) setKitEstado(await res.json());
@@ -297,8 +297,8 @@ export default function CanalBetaTesters({ usuarioLogueado }) {
         </div>
       </div>
 
-      {/* 🧪 KIT AUTOMÁTICO DE TESTEO 14 DÍAS (Solo Admin) */}
-      {esAdmin && kitEstado && (
+      {/* 🧪 KIT AUTOMÁTICO DE TESTEO 14 DÍAS (Solo Superadmin) */}
+      {esSuperAdmin && kitEstado && (
         <section className="bg-zinc-900/80 border border-emerald-500/30 rounded-[2rem] p-5 sm:p-7 mb-8 shadow-xl space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -374,8 +374,8 @@ export default function CanalBetaTesters({ usuarioLogueado }) {
         </section>
       )}
 
-      {/* Compositor para Admins */}
-      {esAdmin && (
+      {/* Compositor solo para Superadmin */}
+      {esSuperAdmin && (
         <form
           onSubmit={publicarMensaje}
           className="bg-zinc-900/70 border border-zinc-800 rounded-[2rem] p-5 sm:p-7 mb-8 space-y-4 shadow-xl"
@@ -441,7 +441,7 @@ export default function CanalBetaTesters({ usuarioLogueado }) {
         <div className="text-center py-16 bg-zinc-900/40 border border-dashed border-zinc-800 rounded-[2rem]">
           <span className="text-4xl block mb-3">📡</span>
           <p className="text-zinc-400 font-bold text-sm">Todavía no hay comunicados en el Canal Beta.</p>
-          {esAdmin && (
+          {esSuperAdmin && (
             <p className="text-zinc-500 text-xs mt-1">
               Usá el botón <span className="text-cyan-400 font-bold">"🎉 Cargar mensaje de agradecimiento"</span> arriba para enviar el primero.
             </p>
@@ -469,7 +469,7 @@ export default function CanalBetaTesters({ usuarioLogueado }) {
                       Por <span className="text-cyan-400">{m.autor_nombre || 'Alto Mando'}</span> · {formatearFecha(m.creado_en)}
                     </p>
                   </div>
-                  {esAdmin && (
+                  {esSuperAdmin && (
                     <button
                       type="button"
                       onClick={() => eliminarMensaje(m.id)}
@@ -540,8 +540,8 @@ export default function CanalBetaTesters({ usuarioLogueado }) {
                   </div>
                 )}
 
-                {/* Solo Admin: quiénes faltan confirmar */}
-                {esAdmin && faltan.length > 0 && (
+                {/* Solo Superadmin: quiénes faltan confirmar */}
+                {esSuperAdmin && faltan.length > 0 && (
                   <div className="pt-2">
                     <p className="text-[10px] font-black uppercase tracking-widest text-amber-500/80 mb-1.5">
                       Pendientes de confirmar ({faltan.length}):

@@ -142,10 +142,10 @@ router.get('/beta-testers', verificarToken, async (req, res) => {
   }
 });
 
-// 3. PUBLICAR MENSAJE EN EL CANAL BETA TESTERS (Solo Admin / Superadmin) + PUSH A TESTERS
+// 3. PUBLICAR MENSAJE EN EL CANAL BETA TESTERS (Solo Superadmin) + PUSH A TESTERS
 router.post('/beta-testers/mensajes', verificarToken, async (req, res) => {
-  if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
-    return res.status(403).json({ error: 'Solo administradores pueden publicar en el Canal Beta.' });
+  if (req.usuario.rol !== 'superadmin') {
+    return res.status(403).json({ error: 'Solo el Superadmin puede publicar en el Canal Beta.' });
   }
 
   const titulo = String(req.body?.titulo || '').trim();
@@ -227,10 +227,10 @@ router.post('/mensajes/:id/confirmar', verificarToken, async (req, res) => {
   }
 });
 
-// 5. ELIMINAR MENSAJE DEL CANAL (Solo Admin / Superadmin)
+// 5. ELIMINAR MENSAJE DEL CANAL (Solo Superadmin)
 router.delete('/mensajes/:id', verificarToken, async (req, res) => {
-  if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
-    return res.status(403).json({ error: 'Solo administradores pueden eliminar mensajes del canal.' });
+  if (req.usuario.rol !== 'superadmin') {
+    return res.status(403).json({ error: 'Solo el Superadmin puede eliminar mensajes del canal.' });
   }
 
   try {
@@ -245,18 +245,18 @@ router.delete('/mensajes/:id', verificarToken, async (req, res) => {
 });
 
 // =========================================================================
-// 🧪 KIT AUTOMÁTICO DE TESTEO 14 DÍAS (Solo Admin / Superadmin)
+// 🧪 KIT AUTOMÁTICO DE TESTEO 14 DÍAS (Solo Superadmin)
 // =========================================================================
 
-function soloAdmins(req, res, next) {
-  if (req.usuario.rol !== 'admin' && req.usuario.rol !== 'superadmin') {
-    return res.status(403).json({ error: 'Solo administradores pueden usar el Kit de Testeo Beta.' });
+function soloSuperAdmin(req, res, next) {
+  if (req.usuario.rol !== 'superadmin') {
+    return res.status(403).json({ error: 'Solo el Superadmin puede usar el Kit de Testeo Beta.' });
   }
   next();
 }
 
 // Estado del kit (jornada de prueba + rutina automática)
-router.get('/beta-kit/estado', verificarToken, soloAdmins, async (req, res) => {
+router.get('/beta-kit/estado', verificarToken, soloSuperAdmin, async (req, res) => {
   try {
     await db.promise().query('INSERT IGNORE INTO beta_campana_testeo (id) VALUES (1)');
     const [[row]] = await db.promise().query('SELECT * FROM beta_campana_testeo WHERE id = 1');
@@ -287,7 +287,7 @@ router.get('/beta-kit/estado', verificarToken, soloAdmins, async (req, res) => {
 });
 
 // 1-clic: Crear Jornada de Prueba Beta + 2 Mesas + 4 Personajes Pregenerados en PDF + Mensaje inicial en Chat
-router.post('/beta-kit/crear-jornada', verificarToken, soloAdmins, async (req, res) => {
+router.post('/beta-kit/crear-jornada', verificarToken, soloSuperAdmin, async (req, res) => {
   const clubId = Number(req.usuario.club_id || 1);
   try {
     await db.promise().query('INSERT IGNORE INTO beta_campana_testeo (id) VALUES (1)');
@@ -405,7 +405,7 @@ router.post('/beta-kit/crear-jornada', verificarToken, soloAdmins, async (req, r
 });
 
 // Activar o pausar la rutina automática de 14 días (al activar, dispara Desafío #1 inmediatamente)
-router.post('/beta-kit/rutina', verificarToken, soloAdmins, async (req, res) => {
+router.post('/beta-kit/rutina', verificarToken, soloSuperAdmin, async (req, res) => {
   const activar = Boolean(req.body?.activar);
   const clubId = Number(req.usuario.club_id || 1);
 
@@ -439,7 +439,7 @@ router.post('/beta-kit/rutina', verificarToken, soloAdmins, async (req, res) => 
 });
 
 // Enviar manualmente el siguiente desafío ahora (opcional, por si el Admin no quiere esperar 3 días)
-router.post('/beta-kit/siguiente-paso', verificarToken, soloAdmins, async (req, res) => {
+router.post('/beta-kit/siguiente-paso', verificarToken, soloSuperAdmin, async (req, res) => {
   try {
     const [[row]] = await db.promise().query('SELECT * FROM beta_campana_testeo WHERE id = 1');
     const siguiente = Number(row?.ultimo_paso_enviado || 0) + 1;
@@ -461,7 +461,7 @@ router.post('/beta-kit/siguiente-paso', verificarToken, soloAdmins, async (req, 
 });
 
 // Limpiar completamente la Jornada de Prueba Beta (para no ensuciar estadísticas reales)
-router.delete('/beta-kit/limpiar-jornada', verificarToken, soloAdmins, async (req, res) => {
+router.delete('/beta-kit/limpiar-jornada', verificarToken, soloSuperAdmin, async (req, res) => {
   try {
     const [[row]] = await db.promise().query('SELECT evento_prueba_id FROM beta_campana_testeo WHERE id = 1');
     const eventoId = row?.evento_prueba_id;
