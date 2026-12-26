@@ -706,9 +706,11 @@ function App() {
 
           const cambioBeta = Boolean(datos.es_beta_tester) !== Boolean(usuarioLogueado.es_beta_tester);
 
+          const cambioEdad = datos.edad !== undefined && datos.edad !== null && Number(datos.edad) !== Number(usuarioLogueado.edad);
+
           if (datos.fecha_nacimiento) {
 
-            if (!usuarioLogueado.fecha_nacimiento || usuarioLogueado.fecha_nacimiento !== datos.fecha_nacimiento || cambioBeta) {
+            if (!usuarioLogueado.fecha_nacimiento || usuarioLogueado.fecha_nacimiento !== datos.fecha_nacimiento || cambioBeta || cambioEdad) {
 
               const uActualizado = { ...usuarioLogueado, fecha_nacimiento: datos.fecha_nacimiento, edad: datos.edad, es_beta_tester: Boolean(datos.es_beta_tester) };
 

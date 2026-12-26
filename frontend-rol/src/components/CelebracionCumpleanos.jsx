@@ -42,6 +42,32 @@ export default function CelebracionCumpleanos({ usuario, onCerrar }) {
 
   const nombreMostrado = usuario.nombre_completo || usuario.nombre || 'Aventurero';
 
+  // Calcular siempre la edad exacta en hora Argentina (UTC-3) desde fecha_nacimiento
+  // para evitar mostrar la edad vieja cacheada en localStorage cuando cumple años hoy.
+  const calcularEdadActual = () => {
+    if (usuario?.fecha_nacimiento) {
+      const parts = String(usuario.fecha_nacimiento).split('T')[0].split('-');
+      if (parts.length >= 3) {
+        const anioNac = parseInt(parts[0], 10);
+        const mesNac = parseInt(parts[1], 10);
+        const diaNac = parseInt(parts[2], 10);
+        if (!isNaN(anioNac) && !isNaN(mesNac) && !isNaN(diaNac)) {
+          const hoyArg = new Date(Date.now() - 3 * 3600 * 1000);
+          let edad = hoyArg.getUTCFullYear() - anioNac;
+          const mesActual = hoyArg.getUTCMonth() + 1;
+          const diaActual = hoyArg.getUTCDate();
+          if (mesActual < mesNac || (mesActual === mesNac && diaActual < diaNac)) {
+            edad--;
+          }
+          if (edad >= 0) return edad;
+        }
+      }
+    }
+    return usuario?.edad ?? null;
+  };
+
+  const edadMostrada = calcularEdadActual();
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-hidden animate-in fade-in duration-500">
       {/* ESTILOS DE ANIMACIÓN DE GLOBOS Y CONFETI */}
@@ -148,9 +174,9 @@ export default function CelebracionCumpleanos({ usuario, onCerrar }) {
           ¡Feliz Cumpleaños, {nombreMostrado}!
         </h3>
 
-        {usuario.edad && (
+        {edadMostrada !== null && edadMostrada !== undefined && (
           <p className="text-amber-300 font-bold text-sm mb-3">
-            ✨ Celebrando hoy tus <strong>{usuario.edad} años</strong> de vida y aventuras ✨
+            ✨ Celebrando hoy tus <strong>{edadMostrada} años</strong> de vida y aventuras ✨
           </p>
         )}
 

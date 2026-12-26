@@ -304,7 +304,7 @@ router.post('/login', authLimiter, async (req, res) => {
       SELECT u.*, 
         IFNULL(u.club_id, 1) as club_id_seguro,
         DATE_FORMAT(u.fecha_nacimiento, '%Y-%m-%d') as fecha_nacimiento_formateada,
-        TIMESTAMPDIFF(YEAR, u.fecha_nacimiento, CURDATE()) as edad_calculada
+        TIMESTAMPDIFF(YEAR, u.fecha_nacimiento, DATE(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 HOUR))) as edad_calculada
       FROM usuarios u 
       WHERE u.email = ?
     `;
