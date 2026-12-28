@@ -1,4 +1,4 @@
-import{a as i,l as K,j as e,S as n}from"./vendor-ui-Crx5Z0k1.js";import{A as U,N as q,f as c}from"./index-9dzb2CXY.js";import"./vendor-react-COR9qZuD.js";import"./vendor-xlsx-C2K9OxTh.js";const P={titulo:"🎉 ¡7 días de Beta! Gracias por ayudarnos a forjar la App",mensaje:`¡Hola Pioneros de Rol La Pampa! 🎲📱
+import{a as i,l as K,j as e,S as n}from"./vendor-ui-Crx5Z0k1.js";import{A as U,N as q,f as c}from"./index-DEq7w9mH.js";import"./vendor-react-COR9qZuD.js";import"./vendor-xlsx-C2K9OxTh.js";const P={titulo:"🎉 ¡7 días de Beta! Gracias por ayudarnos a forjar la App",mensaje:`¡Hola Pioneros de Rol La Pampa! 🎲📱
 
 Ya cumplimos nuestra primera semana de prueba beta en Google Play y todo viene funcionando de diez gracias a ustedes.
 

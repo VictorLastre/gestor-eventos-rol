@@ -325,22 +325,22 @@ function GestionUsuarios({ setVista, clubActivo }) {
            {solicitudes.length === 0 ? (
              <div className="bg-zinc-950/50 border-2 border-dashed border-zinc-900 rounded-[2rem] md:rounded-[2.5rem] p-10 md:p-20 text-center text-zinc-700 font-black uppercase tracking-[0.3em] text-xs">No hay peticiones en el tablón</div>
            ) : (
-             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                {solicitudes.map(user => (
-                 <div key={user.id} className="bg-zinc-900 border border-zinc-800 p-4 md:p-6 rounded-3xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 transition-all hover:border-purple-500/30 group">
-                    <div className="flex items-center gap-4 w-full sm:w-auto">
+                 <div key={user.id} className="bg-zinc-900 border border-zinc-800 p-4 md:p-5 rounded-3xl flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 transition-all hover:border-purple-500/30 group overflow-hidden">
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
                       {/* ✨ AVATAR INVOCADO AQUÍ */}
                       <div className="shrink-0 w-12 h-12 md:w-14 md:h-14 bg-zinc-950 rounded-full flex items-center justify-center border border-zinc-800 group-hover:border-purple-500/50 transition-colors overflow-hidden">
                         <AvatarUsuario nombre={user.nombre} avatar={user.avatar} tamaño={56} variante="beam" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-lg md:text-xl font-black text-white tracking-tighter uppercase italic truncate">{user.nombre}</p>
+                        <p className="text-base md:text-lg font-black text-white tracking-tighter uppercase italic truncate">{user.nombre}</p>
                         <p className="text-xs text-zinc-500 font-mono italic truncate">{user.email}</p>
                       </div>
                     </div>
-                    <div className="flex gap-2 w-full sm:w-auto mt-2 sm:mt-0">
-                      <button onClick={() => rechazarUsuario(user.id, user.nombre)} className="flex-1 sm:flex-none bg-zinc-800 text-zinc-400 py-3 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-red-500/10 hover:text-red-500 transition-all whitespace-nowrap cursor-pointer">✕ Denegar</button>
-                      <button onClick={() => promoverUsuario(user.id, user.nombre)} className="flex-1 sm:flex-none bg-amber-500 text-black py-3 px-4 md:px-6 rounded-xl text-[9px] font-black uppercase tracking-widest hover:scale-105 transition-all whitespace-nowrap cursor-pointer shadow-lg shadow-amber-500/20">⚔️ Ascender</button>
+                    <div className="flex gap-2 w-full sm:w-auto shrink-0">
+                      <button onClick={() => rechazarUsuario(user.id, user.nombre)} className="flex-1 sm:flex-none bg-zinc-800 text-zinc-400 py-2.5 px-3.5 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-red-500/10 hover:text-red-500 transition-all whitespace-nowrap cursor-pointer">✕ Denegar</button>
+                      <button onClick={() => promoverUsuario(user.id, user.nombre)} className="flex-1 sm:flex-none bg-amber-500 text-black py-2.5 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest hover:scale-105 transition-all whitespace-nowrap cursor-pointer shadow-lg shadow-amber-500/20">⚔️ Ascender</button>
                     </div>
                  </div>
                ))}

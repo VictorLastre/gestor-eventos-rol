@@ -55,7 +55,7 @@ function PanelAdmin({ setVista, clubActivo, clubes }) {
               <button 
                 key={tab} 
                 onClick={() => setPestanaAdmin(tab)} 
-                className={`${esUltimoImpar ? 'col-span-2 sm:col-span-1' : ''} sm:flex-1 sm:min-w-[125px] py-3 px-3 sm:px-4 rounded-xl sm:rounded-2xl font-black text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.15em] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`${esUltimoImpar ? 'col-span-2 sm:col-span-1' : ''} sm:flex-1 sm:min-w-fit py-3 px-3 sm:px-3.5 rounded-xl sm:rounded-2xl font-black text-[10px] sm:text-[11px] uppercase tracking-[0.1em] sm:tracking-[0.12em] transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   pestanaAdmin === tab 
                   ? 'bg-purple-600 text-white shadow-lg shadow-purple-900/40 ring-1 ring-purple-400/50' 
                   : 'bg-zinc-900/60 sm:bg-transparent text-zinc-400 hover:text-white hover:bg-zinc-800/70 border border-zinc-800/60 sm:border-transparent'
